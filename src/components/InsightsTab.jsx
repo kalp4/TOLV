@@ -114,7 +114,7 @@ export function InsightsTab(props = {}) {
     if (reason === 'currency') setFocusedSankeyId(null);
   };
 
-  const scrollPaddingClass = 'pb-[calc(86px+var(--v-dock-bottom,10px))] lg:pb-6';
+  const scrollPaddingClass = 'pb-[calc(96px+var(--v-dock-bottom,10px))] lg:pb-6';
 
   return (
     <div className={`flex-1 min-h-0 flex flex-col gap-2.5 overflow-hidden ${tabTransitionClass}`}>

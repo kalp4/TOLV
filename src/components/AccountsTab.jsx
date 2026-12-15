@@ -522,7 +522,7 @@ export function AccountsTab(props = {}) {
             </div>
           </div>
 
-          <div className="w-full flex gap-2.5 overflow-x-auto touch-pan-x overscroll-x-contain no-scrollbar px-0.5 pt-0.5 pb-2.5 md:grid md:grid-cols-2 md:gap-2.5 md:max-h-[260px] md:overflow-y-auto md:custom-scroll md:px-0.5 md:pb-2 lg:flex lg:flex-col lg:flex-1 lg:min-h-0 lg:max-h-none lg:overflow-y-auto lg:overflow-x-hidden lg:pb-6 lg:px-0.5 xl:grid xl:grid-cols-2 xl:auto-rows-max xl:gap-2.5">
+          <div className="w-full flex gap-2.5 overflow-x-auto touch-pan-x overscroll-x-contain no-scrollbar px-0.5 pt-0.5 pb-2.5 md:grid md:grid-cols-2 md:gap-2.5 md:max-h-[340px] md:overflow-y-auto md:custom-scroll md:px-0.5 md:pb-3 lg:flex lg:flex-col lg:flex-1 lg:min-h-0 lg:max-h-none lg:overflow-y-auto lg:overflow-x-hidden lg:pb-6 lg:px-0.5 xl:grid xl:grid-cols-2 xl:auto-rows-max xl:gap-2.5">
             {accounts.map((account, index) => {
               const isFiltered = activityAccountFilter === account.id;
               const accent = account.color || ACCOUNT_COLORS[index % ACCOUNT_COLORS.length];
@@ -753,7 +753,7 @@ export function AccountsTab(props = {}) {
         )}
 
         {/* Transaction Feed */}
-        <div className="flex-1 min-h-0 custom-scroll space-y-3 pb-[calc(86px+var(--v-dock-bottom,10px))] lg:pb-6">
+        <div className="flex-1 min-h-0 custom-scroll space-y-3 pb-[calc(96px+var(--v-dock-bottom,10px))] lg:pb-6">
         {renderSplitBanner('flex lg:hidden')}
         {groupedTransactions.length === 0 ? (
           <EmptyState

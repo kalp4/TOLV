@@ -798,7 +798,7 @@ export function ThemesTab(props = {}) {
       {studioView === 'gallery' && (
         <div
           key="themes-gallery"
-          className="flex-1 min-h-0 custom-scroll space-y-3.5 pb-[calc(86px+var(--v-dock-bottom,10px))] lg:pb-6 animate-tab"
+          className="flex-1 min-h-0 custom-scroll space-y-3.5 pb-[calc(96px+var(--v-dock-bottom,10px))] lg:pb-6 animate-tab"
         >
           {/* Quick Filter & Dual-Mode Info Strip */}
           <div className="flex items-center justify-between gap-2 flex-wrap">
@@ -1102,7 +1102,7 @@ export function ThemesTab(props = {}) {
       {studioView === 'builder' && (
         <div
           key="themes-builder"
-          className="flex-1 min-h-0 custom-scroll pb-[calc(86px+var(--v-dock-bottom,10px))] lg:pb-6 animate-tab"
+          className="flex-1 min-h-0 custom-scroll pb-[calc(96px+var(--v-dock-bottom,10px))] lg:pb-6 animate-tab"
         >
           <div className="grid grid-cols-1 gap-3 lg:grid-cols-12 lg:gap-5 lg:items-start">
             {/* Left Column: Dual-Mode Preview & Contrast Health */}

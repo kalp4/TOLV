@@ -236,7 +236,7 @@ export function SettingsTab(props = {}) {
 
   return (
     <div
-      className={`flex-1 min-h-0 custom-scroll pb-[calc(86px+var(--v-dock-bottom,10px))] lg:pb-6 ${tabTransitionClass}`}
+      className={`flex-1 min-h-0 custom-scroll pb-[calc(96px+var(--v-dock-bottom,10px))] lg:pb-6 ${tabTransitionClass}`}
     >
       <div className="grid grid-cols-1 gap-3 lg:grid-cols-12 lg:gap-5 xl:gap-6 lg:items-start">
         <div className="grid grid-cols-1 gap-3 lg:gap-4 lg:col-span-5 xl:col-span-4">

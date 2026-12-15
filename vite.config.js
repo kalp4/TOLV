@@ -37,7 +37,15 @@ export default defineConfig({
         globPatterns: ['index.html', 'registerSW.js', 'assets/**/*.{js,css,svg,png,woff2}'],
         globIgnores: ['**/node_modules/**/*', 'sw.js', 'workbox-*.js', '**/privacy.html', '**/google*.html'],
         navigateFallback: '/index.html',
-        navigateFallbackDenylist: [/^\/api\//, /^\/privacy\.html/, /^\/google[0-9a-f]+\.html/],
+        navigateFallbackDenylist: [
+          /^\/api\//,
+          /^\/privacy\.html/,
+          /^\/google[0-9a-f]+\.html/,
+          /^\/sw\.js$/,
+          /^\/registerSW\.js$/,
+          /^\/workbox-[^/]+\.js$/,
+          /^\/manifest\.json$/
+        ],
         runtimeCaching: [
           {
             urlPattern: /^https:\/\/fonts\.(?:googleapis|gstatic)\.com\/.*/i,

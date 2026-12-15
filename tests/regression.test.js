@@ -591,6 +591,17 @@ test('regression: vercel.json CSP matches index.html inline boot script hash and
     `Expected CSP script-src to include sha256-${lfHash}`
   );
 
+  const swHeader = vercelCfg.headers.find((h) => h.source === '/sw.js')?.headers || [];
+  assert.ok(
+    swHeader.some((h) => h.key === 'Content-Type' && h.value.includes('application/javascript')),
+    'Expected /sw.js header to serve application/javascript'
+  );
+  const catchAllRewrite = (vercelCfg.rewrites || []).find((r) => r.destination === '/index.html')?.source || '';
+  assert.ok(catchAllRewrite.includes('sw\\.js'), 'Expected SPA rewrite to exclude /sw.js');
+
+  const viteConfigText = readFileSync(new URL('../vite.config.js', import.meta.url), 'utf8');
+  assert.ok(viteConfigText.includes('sw\\.js'), 'Expected Workbox navigateFallbackDenylist to exclude /sw.js');
+
   const mig000 = readFileSync(new URL('../supabase/migrations/000_baseline_schema_reference.sql', import.meta.url), 'utf8');
   assert.ok(mig000.includes("to_regprocedure('public.keep_alive_ping()')"));
   assert.ok(mig000.includes("to_regprocedure('public.shortcut_get_meta(text)')"));

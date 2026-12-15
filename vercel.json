@@ -28,7 +28,8 @@
     {
       "source": "/sw.js",
       "headers": [
-        { "key": "Cache-Control", "value": "public, max-age=0, must-revalidate" }
+        { "key": "Cache-Control", "value": "public, max-age=0, must-revalidate" },
+        { "key": "Content-Type", "value": "application/javascript; charset=utf-8" }
       ]
     }
   ],
@@ -38,7 +39,7 @@
       "destination": "/api/$1"
     },
     {
-      "source": "/(.*)",
+      "source": "/((?!api/|assets/|sw\\.js$|registerSW\\.js$|workbox-[^/]+\\.js$|manifest\\.json$|favicon\\.svg$|logo\\.png$|privacy\\.html$|google[0-9a-f]+\\.html$).*)",
       "destination": "/index.html"
     }
   ]
