@@ -4,15 +4,38 @@ import { createClient } from '@supabase/supabase-js';
 let cachedSupabase = null;
 let cachedSupabaseConfig = '';
 
+function sanitizeEnvValue(raw) {
+  return String(raw || '')
+    .trim()
+    .replace(/^(['"])(.*)\1$/, '$2')
+    .trim();
+}
+
 function getSupabaseClient(supabaseUrl, supabaseKey) {
   const configKey = `${supabaseUrl}::${supabaseKey}`;
   if (!cachedSupabase || cachedSupabaseConfig !== configKey) {
+    const isOpaqueApiKey =
+      supabaseKey.startsWith('sb_secret_') || supabaseKey.startsWith('sb_publishable_');
     cachedSupabase = createClient(supabaseUrl, supabaseKey, {
       auth: {
         persistSession: false,
         autoRefreshToken: false,
         detectSessionInUrl: false
-      }
+      },
+      ...(isOpaqueApiKey
+        ? {
+            global: {
+              fetch: (input, init = {}) => {
+                const headers = new Headers(init?.headers || {});
+                if (!headers.has('apikey')) headers.set('apikey', supabaseKey);
+                if (headers.get('authorization') === `Bearer ${supabaseKey}`) {
+                  headers.delete('authorization');
+                }
+                return fetch(input, { ...init, headers });
+              }
+            }
+          }
+        : {})
     });
     cachedSupabaseConfig = configKey;
   }
@@ -43,14 +66,13 @@ export default async function handler(req, res) {
     return res.status(401).json({ error: 'Unauthorized' });
   }
 
-  const supabaseUrl = String(process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL || '').trim();
-  const supabaseKey = String(
+  const supabaseUrl = sanitizeEnvValue(process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL);
+  const supabaseKey = sanitizeEnvValue(
     process.env.VITE_SUPABASE_ANON_KEY ||
       process.env.VITE_SUPABASE_PUBLISHABLE_KEY ||
       process.env.SUPABASE_SERVICE_ROLE_KEY ||
-      process.env.SUPABASE_SECRET_KEY ||
-      ''
-  ).trim();
+      process.env.SUPABASE_SECRET_KEY
+  );
   if (!supabaseUrl || !supabaseKey) {
     return res.status(500).json({ error: 'Missing Supabase environment configuration' });
   }

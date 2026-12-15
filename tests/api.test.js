@@ -362,8 +362,8 @@ test('api/shortcut uses SUPABASE_SERVICE_ROLE_KEY (and SUPABASE_SECRET_KEY sb_se
   );
   assert.equal(rMissingKey.statusCode, 500);
 
-  // Supports modern Supabase sb_secret_ key via SUPABASE_SECRET_KEY alias cleanly
-  process.env.SUPABASE_SECRET_KEY = '  sb_secret_mock_key_123  ';
+  // Supports modern Supabase sb_secret_ key via SUPABASE_SECRET_KEY alias without sending Bearer JWT header
+  process.env.SUPABASE_SECRET_KEY = '  "sb_secret_mock_key_123"  ';
   __resetShortcutCachesForTest();
   await withMockFetch(async (calls) => {
     const rSecretAlias = makeRes();
@@ -373,6 +373,7 @@ test('api/shortcut uses SUPABASE_SERVICE_ROLE_KEY (and SUPABASE_SECRET_KEY sb_se
     );
     assert.equal(rSecretAlias.statusCode, 200);
     assert.equal(calls.at(-1)?.headers?.apikey, 'sb_secret_mock_key_123');
+    assert.equal(calls.at(-1)?.headers?.authorization, undefined);
   });
 
   delete process.env.SUPABASE_SECRET_KEY;

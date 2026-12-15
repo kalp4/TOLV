@@ -54,15 +54,39 @@ const rateBuckets = new Map();
 let cachedDistributedStore = null;
 let cachedDistributedConfig = '';
 
+function sanitizeEnvValue(raw) {
+  return String(raw || '')
+    .trim()
+    .replace(/^(['"])(.*)\1$/, '$2')
+    .trim();
+}
+
 function getSupabaseClient(supabaseUrl, supabaseKey) {
   const configKey = `${supabaseUrl}::${supabaseKey}`;
   if (!cachedSupabase || cachedSupabaseConfig !== configKey) {
+    const isOpaqueApiKey =
+      supabaseKey.startsWith('sb_secret_') || supabaseKey.startsWith('sb_publishable_');
     cachedSupabase = createClient(supabaseUrl, supabaseKey, {
       auth: {
         persistSession: false,
         autoRefreshToken: false,
         detectSessionInUrl: false
-      }
+      },
+      ...(isOpaqueApiKey
+        ? {
+            global: {
+              fetch: (input, init = {}) => {
+                const headers = new Headers(init?.headers || {});
+                if (!headers.has('apikey')) headers.set('apikey', supabaseKey);
+                // Opaque sb_secret_/sb_publishable_ keys are not JWTs and must only travel in `apikey`.
+                if (headers.get('authorization') === `Bearer ${supabaseKey}`) {
+                  headers.delete('authorization');
+                }
+                return fetch(input, { ...init, headers });
+              }
+            }
+          }
+        : {})
     });
     cachedSupabaseConfig = configKey;
   }
@@ -635,7 +659,10 @@ async function fetchShortcutMetadata(supabase, token, { useCache = false } = {})
   }
 
   const { data, error } = await supabase.rpc('shortcut_get_meta', { p_token: token });
-  if (error) return { status: 500, error: error.message };
+  if (error) {
+    console.error('[shortcut] shortcut_get_meta error:', error.message);
+    return { status: 500, error: error.message };
+  }
   let parsedData = data;
   if (typeof parsedData === 'string') {
     try { parsedData = JSON.parse(parsedData); } catch {}
@@ -768,10 +795,10 @@ export default async function handler(req, res) {
     return res.status(405).json({ error: 'Method Not Allowed' });
   }
 
-  const supabaseUrl = String(process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL || '').trim();
-  const supabaseKey = String(
-    process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_SECRET_KEY || ''
-  ).trim();
+  const supabaseUrl = sanitizeEnvValue(process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL);
+  const supabaseKey = sanitizeEnvValue(
+    process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_SECRET_KEY
+  );
 
   if (!supabaseUrl || !supabaseKey) {
     setSecurityHeaders(res);

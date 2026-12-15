@@ -119,6 +119,8 @@ export function SettingsTab(props = {}) {
       const detail = parsed?.error || rawText || `HTTP ${response.status}`;
       const hint = /missing supabase environment configuration/i.test(detail)
         ? 'Add SUPABASE_SERVICE_ROLE_KEY (or SUPABASE_SECRET_KEY) in Vercel Environment Variables and redeploy.'
+        : /invalid api key/i.test(detail)
+        ? 'Supabase rejected the server key ("Invalid API key"). Re-copy the exact sb_secret_... key from the same Supabase project into Vercel and redeploy.'
         : response.status === 401
         ? 'Token not matched on server — tap Regenerate Token below and re-copy your Personal URL.'
         : `HTTP ${response.status}: ${String(detail).slice(0, 120)}`;
