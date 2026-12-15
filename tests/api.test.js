@@ -562,8 +562,24 @@ test('api/shortcut returns proper 401/400/500 statuses, formats multi-currency b
       rMetaReadOnly
     );
     assert.equal(rMetaReadOnly.statusCode, 200);
+    assert.deepEqual(rMetaReadOnly.body.types, ['Expense', 'Income']);
     delete process.env.ALLOW_LEGACY_GET_SHORTCUT;
   });
+
+  // Stringified RPC response for shortcut_get_meta still parses into valid iOS Shortcuts dictionary keys
+  await withMockFetch(
+    async () => {
+      const rMetaStringJson = makeRes();
+      await shortcutHandler(
+        { method: 'GET', headers: {}, query: { token: 'string-meta-tok' }, readableEnded: true },
+        rMetaStringJson
+      );
+      assert.equal(rMetaStringJson.statusCode, 200);
+      assert.deepEqual(rMetaStringJson.body.types, ['Expense', 'Income']);
+      assert.deepEqual(rMetaStringJson.body.wallets, ['UPI', 'Cash']);
+    },
+    () => JSON.stringify({ wallets: ['UPI', 'Cash'], categories: ['Food'] })
+  );
 
   // 6. keepalive masks raw database errors
   process.env.CRON_SECRET = 'super-secret-cron';

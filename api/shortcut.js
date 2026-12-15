@@ -636,13 +636,24 @@ async function fetchShortcutMetadata(supabase, token, { useCache = false } = {})
 
   const { data, error } = await supabase.rpc('shortcut_get_meta', { p_token: token });
   if (error) return { status: 500, error: error.message };
-  if (data?.error) return { status: 401, error: data.error };
+  let parsedData = data;
+  if (typeof parsedData === 'string') {
+    try { parsedData = JSON.parse(parsedData); } catch {}
+  }
+  if (parsedData?.error) {
+    const errMsg = String(parsedData.error);
+    const isAuthError = /invalid.*token|unauthorized|missing.*token/i.test(errMsg);
+    return { status: isAuthError ? 401 : 400, error: errMsg };
+  }
 
-  const accounts = Array.isArray(data?.wallets) && data.wallets.length > 0 ? data.wallets : ['UPI', 'Cash'];
-  const { categories, expenseCategories, incomeCategories } = buildCategoryCatalog(data);
+  const accounts =
+    Array.isArray(parsedData?.wallets) && parsedData.wallets.length > 0
+      ? parsedData.wallets
+      : ['UPI', 'Cash'];
+  const { categories, expenseCategories, incomeCategories } = buildCategoryCatalog(parsedData);
   const result = {
     status: 200,
-    raw: data,
+    raw: parsedData,
     accounts,
     categories,
     expenseCategories,

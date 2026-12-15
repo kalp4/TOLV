@@ -95,7 +95,38 @@ export function SettingsTab(props = {}) {
   const onSync = props.onSync ?? wsActions.syncWorkspaceNow;
   const onSignOut = props.onSignOut ?? wsActions.handleSignOut;
   const [homeCurrencyExpanded, setHomeCurrencyExpanded] = useState(false);
+  const [shortcutCheck, setShortcutCheck] = useState({ status: 'idle', message: '' });
   const homeCurrencyMeta = getCurrencyMeta(homeCurrency);
+
+  const handleTestShortcutUrl = async () => {
+    if (!personalShortcutUrl) return;
+    playQuickChip();
+    setShortcutCheck({ status: 'testing', message: 'Testing endpoint…' });
+    try {
+      const response = await fetch(personalShortcutUrl, { method: 'GET', cache: 'no-store' });
+      const rawText = await response.text();
+      let parsed = null;
+      try { parsed = JSON.parse(rawText); } catch {}
+      if (response.ok && Array.isArray(parsed?.types) && parsed.types.length > 0) {
+        const walletCount = Array.isArray(parsed.wallets) ? parsed.wallets.length : 0;
+        const catCount = Array.isArray(parsed.categories) ? parsed.categories.length : 0;
+        setShortcutCheck({
+          status: 'ok',
+          message: `Connected · ${walletCount} wallets · ${catCount} categories ready`
+        });
+        return;
+      }
+      const detail = parsed?.error || rawText || `HTTP ${response.status}`;
+      const hint = /missing supabase environment configuration/i.test(detail)
+        ? 'Add SUPABASE_SERVICE_ROLE_KEY in Vercel Environment Variables and redeploy.'
+        : response.status === 401
+        ? 'Token not matched on server — tap Regenerate Token below and re-copy your Personal URL.'
+        : `HTTP ${response.status}: ${String(detail).slice(0, 120)}`;
+      setShortcutCheck({ status: 'error', message: hint });
+    } catch (err) {
+      setShortcutCheck({ status: 'error', message: err?.message || 'Unable to reach /api/shortcut' });
+    }
+  };
 
   const renderSessionCard = (visibilityClass) => (
     <div className={`p-3.5 rounded-3xl ${visibilityClass} items-center justify-between gap-2 ${theme.card}`}>
@@ -292,15 +323,41 @@ export function SettingsTab(props = {}) {
             </div>
 
             {personalShortcutUrl ? (
-              <a
-                href={SHARED_ICLOUD_SHORTCUT_URL}
-                target="_blank"
-                rel="noopener noreferrer"
-                onClick={() => onInstallShortcut({ navigate: false })}
-                className={`block w-full py-3 px-4 rounded-full font-display font-bold text-xs text-center tactile-press ${theme.primaryBtnExpense}`}
-              >
-                Copy Personal URL &amp; Install Shortcut
-              </a>
+              <div className="space-y-2">
+                <a
+                  href={SHARED_ICLOUD_SHORTCUT_URL}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  onClick={() => onInstallShortcut({ navigate: false })}
+                  className={`block w-full py-3 px-4 rounded-full font-display font-bold text-xs text-center tactile-press ${theme.primaryBtnExpense}`}
+                >
+                  Copy Personal URL &amp; Install Shortcut
+                </a>
+                <div className="flex items-center justify-between gap-2">
+                  <button
+                    type="button"
+                    disabled={shortcutCheck.status === 'testing'}
+                    onClick={handleTestShortcutUrl}
+                    className={`px-3 py-1.5 rounded-full text-[11px] font-display font-bold shrink-0 tactile-press ${theme.pillIdle}`}
+                  >
+                    {shortcutCheck.status === 'testing' ? 'Testing…' : 'Test Connection'}
+                  </button>
+                  {shortcutCheck.status !== 'idle' && (
+                    <span
+                      role="status"
+                      className={`text-[11px] font-semibold leading-snug text-right min-w-0 break-words ${
+                        shortcutCheck.status === 'ok'
+                          ? theme.incomeText
+                          : shortcutCheck.status === 'error'
+                          ? theme.expenseText
+                          : theme.textMuted
+                      }`}
+                    >
+                      {shortcutCheck.message}
+                    </span>
+                  )}
+                </div>
+              </div>
             ) : (
               <button
                 type="button"
