@@ -5,18 +5,32 @@
 -- 4. Validates amount > 0 and type IN ('expense', 'income', 'transfer') inside ledger RPCs.
 -- 5. Replaces O(N) full-table digest hashing with an O(1) user_sync_state revision table.
 
+-- 0. Ensure required columns exist (safe if earlier optional migrations were skipped)
+alter table public.transactions
+  add column if not exists my_share numeric,
+  add column if not exists split_parent_id uuid references public.transactions(id) on delete set null,
+  add column if not exists to_amount numeric;
+
+alter table public.wallets
+  add column if not exists currency text;
+
+alter table public.user_settings
+  add column if not exists theme_prefs jsonb;
+
 -- 1. Shortcut token index & RPC privilege lockdown
 create index if not exists idx_user_settings_shortcut_token
   on public.user_settings (shortcut_token)
   where shortcut_token is not null;
 
-revoke execute on function public.shortcut_get_meta(text) from public, anon, authenticated;
-grant execute on function public.shortcut_get_meta(text) to service_role;
-
 do $$
 declare
   v_sig text;
 begin
+  if to_regprocedure('public.shortcut_get_meta(text)') is not null then
+    execute 'revoke execute on function public.shortcut_get_meta(text) from public, anon, authenticated';
+    execute 'grant execute on function public.shortcut_get_meta(text) to service_role';
+  end if;
+
   for v_sig in
     select oid::regprocedure::text
       from pg_proc
@@ -112,7 +126,27 @@ create trigger trg_velo_transactions_sync_state
   after insert or update or delete on public.transactions
   for each row execute function public._velo_trg_bump_sync_state();
 
--- 3. Explicit legacy balance trigger check (unrelated audit/updated_at/sync triggers never skip balance updates)
+-- 3. Explicit legacy balance trigger check & transfer helper
+create or replace function public._velo_transfer_receive_amount(
+  p_amount numeric,
+  p_to_amount numeric,
+  p_note text
+)
+returns numeric
+language sql
+immutable
+as $$
+  select round(
+    coalesce(
+      case when p_to_amount is not null and p_to_amount > 0 then p_to_amount else null end,
+      nullif(substring(coalesce(p_note, '') from '\[recv:([0-9]+(?:\.[0-9]+)?)\]'), '')::numeric,
+      coalesce(p_amount, 0)
+    )::numeric,
+    3
+  );
+$$;
+
+-- Unrelated audit/updated_at/sync triggers never skip balance updates.
 create or replace function public._velo_has_legacy_balance_trigger()
 returns boolean
 language sql
@@ -532,6 +566,7 @@ end;
 $$;
 
 -- 5. O(1) Workspace Sync Digest
+drop function if exists public.get_workspace_sync_digest();
 create or replace function public.get_workspace_sync_digest()
 returns jsonb
 language sql

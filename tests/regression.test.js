@@ -591,6 +591,10 @@ test('regression: vercel.json CSP matches index.html inline boot script hash and
     `Expected CSP script-src to include sha256-${lfHash}`
   );
 
+  const mig000 = readFileSync(new URL('../supabase/migrations/000_baseline_schema_reference.sql', import.meta.url), 'utf8');
+  assert.ok(mig000.includes("to_regprocedure('public.keep_alive_ping()')"));
+  assert.ok(mig000.includes("to_regprocedure('public.shortcut_get_meta(text)')"));
+
   const mig007 = readFileSync(new URL('../supabase/migrations/007_security_and_sync_hardening.sql', import.meta.url), 'utf8');
   assert.ok(mig007.includes('revoke execute on function public.shortcut_get_meta(text)'));
   assert.ok(mig007.includes('to service_role'));
