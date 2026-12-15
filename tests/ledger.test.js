@@ -269,3 +269,99 @@ test('writeTransactionChange does not double-apply balance reversals when DB tri
   assert.equal(balances.get('cash'), 1000);
   assert.equal(balances.get('bank'), 500);
 });
+
+test('writeTransactionChange logs and reports balance errors instead of silently swallowing them', async () => {
+  const { db } = createMockDatabase();
+  const failingBalanceDb = {
+    from(table) {
+      if (table === 'wallets') {
+        return {
+          select: () => ({ in: async () => ({ data: [{ id: 'cash', balance: 100 }], error: null }) }),
+          update: () => ({
+            eq: () => ({
+              eq: () => ({
+                select: async () => ({ data: null, error: new Error('Wallet lock timeout') })
+              })
+            })
+          })
+        };
+      }
+      return db.from(table);
+    }
+  };
+
+  const loggedErrors = [];
+  const origConsoleError = console.error;
+  console.error = (...args) => loggedErrors.push(args.join(' '));
+  let capturedCallbackErr = null;
+  try {
+    const res = await writeTransactionChange(
+      failingBalanceDb,
+      new Map([['cash', -25]]),
+      () => ({ select: () => ({ single: async () => ({ data: { id: 'tx-ok' }, error: null }) }) }),
+      { returnResult: true, onBalanceError: (err) => { capturedCallbackErr = err; } }
+    );
+    assert.equal(res.ok, false);
+    assert.match(res.error.message, /Wallet lock timeout/);
+    assert.match(capturedCallbackErr.message, /Wallet lock timeout/);
+    assert.ok(loggedErrors.some((msg) => msg.includes('Wallet lock timeout')));
+  } finally {
+    console.error = origConsoleError;
+  }
+});
+
+test('commitBalanceUpdates does not misclassify concurrent equal-delta writes on CAS retries as trigger no-ops', async () => {
+  let balance = 100;
+  let walletReads = 0;
+  let updateCalls = 0;
+
+  const mockDb = {
+    from(table) {
+      if (table === 'wallets') {
+        return {
+          select: () => ({
+            in: async () => {
+              walletReads += 1;
+              return { data: [{ id: 'cash', balance }], error: null };
+            }
+          }),
+          update: ({ balance: nextBal }) => ({
+            eq: () => ({
+              eq: (_, expectedPrev) => ({
+                select: async () => {
+                  updateCalls += 1;
+                  // Attempt 0: another writer changed balance from 100 -> 120 (not equal to target 90)
+                  if (updateCalls === 1) {
+                    balance = 120;
+                    return { data: [], error: null };
+                  }
+                  // Attempt 1 (retry): another writer concurrently applied -10 (120 -> 110) which equals our targetBalance (110)!
+                  // Because attempt > 0, allowTriggerNoop MUST NOT treat 110 as a trigger no-op; it must retry from 110 -> 100.
+                  if (updateCalls === 2) {
+                    balance = 110;
+                    return { data: [], error: null };
+                  }
+                  if (balance === expectedPrev) {
+                    balance = nextBal;
+                    return { data: [{ id: 'cash' }], error: null };
+                  }
+                  return { data: [], error: null };
+                }
+              })
+            })
+          })
+        };
+      }
+      return {};
+    }
+  };
+
+  const ok = await writeTransactionChange(mockDb, new Map([['cash', -10]]), () => ({
+    select: () => ({ single: async () => ({ data: { id: 'tx-cas' }, error: null }) })
+  }));
+
+  assert.equal(ok, true);
+  assert.equal(updateCalls, 3);
+  assert.ok(walletReads >= 3);
+  assert.equal(balance, 100);
+});

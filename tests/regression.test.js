@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
+import { createConfiguredSupabaseClient } from '../src/supabaseClient.js';
 import {
   computeAnalytics,
   computeSplitShareFromPreset,
@@ -556,4 +558,44 @@ test('regression: index.css excludes non-source artifacts from Tailwind v4 conte
   const css = readFileSync(new URL('../src/index.css', import.meta.url), 'utf8');
   assert.ok(css.includes('@source not "../repomix-output.xml";'));
   assert.ok(css.includes('@source not "../.tmp.driveupload";'));
+});
+
+test('regression: supabaseClient guards missing or invalid env vars without throwing synchronously', () => {
+  const missing = createConfiguredSupabaseClient('', '');
+  assert.equal(missing.client, null);
+  assert.ok(missing.error.includes('VITE_SUPABASE_URL'));
+  assert.ok(missing.error.includes('VITE_SUPABASE_ANON_KEY'));
+
+  const badUrl = createConfiguredSupabaseClient('not-a-url', 'anon-key');
+  assert.equal(badUrl.client, null);
+  assert.ok(badUrl.error.includes('VITE_SUPABASE_URL'));
+
+  const valid = createConfiguredSupabaseClient('https://example.supabase.co', 'anon-key');
+  assert.ok(valid.client);
+  assert.equal(valid.error, '');
+});
+
+test('regression: vercel.json CSP matches index.html inline boot script hash and migration 007 locks down RPCs & O(1) sync', () => {
+  const vercelCfg = JSON.parse(readFileSync(new URL('../vercel.json', import.meta.url), 'utf8'));
+  const rootHeaders = vercelCfg.headers.find((h) => h.source === '/(.*)')?.headers || [];
+  const cspHeader = rootHeaders.find((h) => h.key === 'Content-Security-Policy')?.value || '';
+  assert.ok(cspHeader.includes("default-src 'self'"));
+  assert.ok(cspHeader.includes('https://*.supabase.co'));
+
+  const indexHtml = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+  const scriptMatch = indexHtml.match(/<script>([\s\S]*?)<\/script>/);
+  assert.ok(scriptMatch, 'Expected inline boot script in index.html');
+  const lfHash = createHash('sha256').update(scriptMatch[1].replace(/\r\n/g, '\n'), 'utf8').digest('base64');
+  assert.ok(
+    cspHeader.includes(`'sha256-${lfHash}'`),
+    `Expected CSP script-src to include sha256-${lfHash}`
+  );
+
+  const mig007 = readFileSync(new URL('../supabase/migrations/007_security_and_sync_hardening.sql', import.meta.url), 'utf8');
+  assert.ok(mig007.includes('revoke execute on function public.shortcut_get_meta(text)'));
+  assert.ok(mig007.includes('to service_role'));
+  assert.ok(mig007.includes('user_sync_state'));
+  assert.ok(mig007.includes('order by id'));
+  assert.ok(mig007.includes('for update'));
+  assert.ok(!mig007.includes('hashtext('), 'O(1) get_workspace_sync_digest must not full-scan hashtext transactions');
 });

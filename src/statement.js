@@ -94,6 +94,35 @@ export function resolveStatementPeriod(rangeKey = 'month', customStartStr = '', 
   };
 }
 
+const HEX_COLOR_RE = /^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/;
+const RGB_COLOR_RE = /^rgba?\(\s*(\d{1,3})\s*,\s*(\d{1,3})\s*,\s*(\d{1,3})(?:\s*,\s*(0|1|0?\.\d+|1\.0+))?\s*\)$/i;
+
+/**
+ * Validates CSS color strings strictly against hex (#RGB/#RRGGBB/#RRGGBBAA)
+ * or numeric rgb()/rgba() values so untrusted account colors cannot inject styles.
+ */
+export function sanitizeCssColor(value, fallback = '#64748B') {
+  const text = String(value ?? '').trim();
+  if (HEX_COLOR_RE.test(text)) return text;
+  const match = text.match(RGB_COLOR_RE);
+  if (match) {
+    const r = Number(match[1]);
+    const g = Number(match[2]);
+    const b = Number(match[3]);
+    if (r <= 255 && g <= 255 && b <= 255) {
+      if (match[4] !== undefined) {
+        const a = Number(match[4]);
+        if (Number.isFinite(a) && a >= 0 && a <= 1) {
+          return `rgba(${r}, ${g}, ${b}, ${a})`;
+        }
+      } else {
+        return `rgb(${r}, ${g}, ${b})`;
+      }
+    }
+  }
+  return fallback;
+}
+
 /**
  * Escapes arbitrary user-entered text before interpolation into standalone HTML markup.
  */
@@ -177,7 +206,7 @@ export function buildStatementModel({
   transactions = [],
   accounts = [],
   selectedAccountIds = [],
-  categories = [],
+  categories: _categories = [],
   rangeKey = 'month',
   customStartDate = '',
   customEndDate = '',
@@ -326,7 +355,7 @@ export function buildStatementModel({
       name: acct.name || 'Account',
       type: acct.type || 'Account',
       icon: acct.icon || 'credit-card',
-      color: acct.color || '#007A3D',
+      color: sanitizeCssColor(acct.color, '#007A3D'),
       currency,
       decimals,
       openingBalance,
@@ -487,7 +516,10 @@ export function buildStatementModel({
       dateLabel: meta.dateLabel,
       timeLabel: meta.timeLabel,
       accountLabel,
-      accountColor: (dstInSelected && !srcInSelected ? meta.destAcct?.color : meta.sourceAcct?.color) || '#007A3D',
+      accountColor: sanitizeCssColor(
+        dstInSelected && !srcInSelected ? meta.destAcct?.color : meta.sourceAcct?.color,
+        '#007A3D'
+      ),
       title,
       icon: tx.type === 'transfer' ? 'arrow-left-right' : meta.isSettlement ? 'handshake' : meta.category?.icon || '',
       typeLabel,
@@ -876,7 +908,7 @@ export function buildStatementBodyMarkup(model) {
             (s) => `
           <tr>
             <td>
-              <span class="vs-dot" style="background:${escapeStatementHtml(s.color)}"></span>
+              <span class="vs-dot" style="background:${sanitizeCssColor(s.color)}"></span>
               <strong>${escapeStatementHtml(s.name)}</strong>
               <span class="vs-muted"> · ${escapeStatementHtml(s.type)}</span>
             </td>
@@ -959,7 +991,7 @@ export function buildStatementBodyMarkup(model) {
                       ${row.timeLabel ? `<div class="vs-muted" style="font-size:9.5px;">${escapeStatementHtml(row.timeLabel)}</div>` : ''}
                     </td>
                     <td>
-                      <span class="vs-dot" style="background:${escapeStatementHtml(row.accountColor)}"></span>
+                      <span class="vs-dot" style="background:${sanitizeCssColor(row.accountColor)}"></span>
                       <span>${escapeStatementHtml(row.accountLabel)}</span>
                     </td>
                     <td>
@@ -999,7 +1031,7 @@ export function buildStatementBodyMarkup(model) {
       .map(
         (acct) => `
       <div>
-        <div class="vs-acct-banner" style="border-left-color:${escapeStatementHtml(acct.color)}">
+        <div class="vs-acct-banner" style="border-left-color:${sanitizeCssColor(acct.color)}">
           <div>
             <strong class="vs-display" style="font-size:13px;">${renderIconSvgHtml(acct.icon || 'credit-card', { size: 14 })}${escapeStatementHtml(acct.name)}</strong>
             <span class="vs-muted" style="font-size:11px;"> · ${escapeStatementHtml(acct.type)} · ${escapeStatementHtml(acct.currency)}</span>

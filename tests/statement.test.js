@@ -4,7 +4,8 @@ import {
   buildStatementFilename,
   buildStatementHtml,
   buildStatementModel,
-  resolveStatementPeriod
+  resolveStatementPeriod,
+  sanitizeCssColor
 } from '../src/statement.js';
 
 const NOW = new Date('2026-12-15T12:00:00Z');
@@ -134,4 +135,33 @@ test('buildStatementHtml escapes untrusted user input and includes print paginat
   assert.ok(html.includes('@media print'));
   assert.ok(html.includes('window.print()'));
   assert.ok(html.includes('$25.50'));
+});
+
+test('sanitizeCssColor allows only valid hex or numeric rgb/rgba colors and blocks CSS injection', () => {
+  assert.equal(sanitizeCssColor('#0f0'), '#0f0');
+  assert.equal(sanitizeCssColor('#004EEB'), '#004EEB');
+  assert.equal(sanitizeCssColor('#004EEB80'), '#004EEB80');
+  assert.equal(sanitizeCssColor('rgb(12, 34, 56)'), 'rgb(12, 34, 56)');
+  assert.equal(sanitizeCssColor('rgba(12, 34, 56, 0.5)'), 'rgba(12, 34, 56, 0.5)');
+
+  assert.equal(sanitizeCssColor('#fff; background-image: url(https://evil.example)'), '#64748B');
+  assert.equal(sanitizeCssColor('red; position: fixed'), '#64748B');
+  assert.equal(sanitizeCssColor('rgb(300, 0, 0)'), '#64748B');
+  assert.equal(sanitizeCssColor('url(javascript:alert(1))'), '#64748B');
+
+  const model = buildStatementModel({
+    transactions: [
+      { id: 't-1', type: 'expense', wallet_id: 'w-bad', amount: 10, created_at: '2026-12-10T09:00:00Z' }
+    ],
+    accounts: [
+      { id: 'w-bad', name: 'Bad Color', type: 'Cash', balance: 90, color: '#000;background:url(evil)' }
+    ],
+    selectedAccountIds: ['w-bad'],
+    rangeKey: 'month',
+    now: NOW
+  });
+  const html = buildStatementHtml(model);
+  assert.equal(html.includes('url(evil)'), false);
+  assert.ok(html.includes('border-left-color:#007A3D'));
+  assert.ok(html.includes('background:#007A3D'));
 });

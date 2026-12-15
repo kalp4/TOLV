@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import { useWorkspaceActions, useWorkspaceState } from '../hooks/useWorkspace';
 import { ArrowLeftRight, Check, ChevronRight, Handshake, X, Zap } from 'lucide-react';
 import { ACCOUNT_COLORS, getContrastInkColor } from '../constants';
 import { formatCurrencyAmount, getCurrencyMeta, normalizeCurrencyCode, roundForCurrency } from '../currencies';
@@ -20,39 +21,46 @@ const ACTIVITY_TYPE_FILTERS = [
   { id: 'transfer', label: <ArrowLeftRight className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />, ariaLabel: 'Transfers only' }
 ];
 
-export function AccountsTab({
-  theme,
-  isDark,
-  privacyMode,
-  tabTransitionClass,
-  accounts,
-  homeCurrency = 'INR',
-  currencySymbol,
-  activityAccountFilter,
-  setActivityAccountFilter,
-  activitySearch,
-  setActivitySearch,
-  activityTypeFilter,
-  setActivityTypeFilter,
-  activitySplitOnly,
-  setActivitySplitOnly,
-  activityPersonFilter = 'all',
-  setActivityPersonFilter = null,
-  onSettlePersonSplits = null,
-  onClearPersonSplits = null,
-  splitSummary,
-  matchingSummary = null,
-  groupedTransactions,
-  visibleCount,
-  totalMatchedCount,
-  hasMore,
-  onLoadMore,
-  resolveTxCategory,
-  onOpenEditAccount,
-  onOpenNewAccount,
-  onOpenEditTransaction,
-  onOpenStatement = null
-}) {
+export function AccountsTab(props = {}) {
+  const wsState = useWorkspaceState();
+  const wsActions = useWorkspaceActions();
+
+  const theme = props.theme ?? wsState.theme;
+  const isDark = props.isDark ?? wsState.isDark;
+  const privacyMode = props.privacyMode ?? wsState.privacyMode;
+  const tabTransitionClass = props.tabTransitionClass ?? wsState.tabTransitionClass;
+  const accounts = props.accounts ?? wsState.accounts;
+  const homeCurrency = props.homeCurrency ?? wsState?.homeCurrency ?? 'INR';
+  const currencySymbol = props.currencySymbol ?? wsState.currencySymbol;
+  const activityAccountFilter = props.activityAccountFilter ?? wsState.activityAccountFilter;
+  const setActivityAccountFilter = props.setActivityAccountFilter ?? wsActions.setActivityAccountFilter;
+  const activitySearch = props.activitySearch ?? wsState.activitySearch;
+  const setActivitySearch = props.setActivitySearch ?? wsActions.setActivitySearch;
+  const activityTypeFilter = props.activityTypeFilter ?? wsState.activityTypeFilter;
+  const setActivityTypeFilter = props.setActivityTypeFilter ?? wsActions.setActivityTypeFilter;
+  const activitySplitOnly = props.activitySplitOnly ?? wsState.activitySplitOnly;
+  const setActivitySplitOnly = props.setActivitySplitOnly ?? wsActions.setActivitySplitOnly;
+  const activityPersonFilter = props.activityPersonFilter ?? wsState?.activityPersonFilter ?? 'all';
+  const setActivityPersonFilter = props.setActivityPersonFilter ?? wsActions?.setActivityPersonFilter ?? null;
+  const onSettlePersonSplits = props.onSettlePersonSplits ?? wsActions?.settlePersonSplits ?? null;
+  const onClearPersonSplits = props.onClearPersonSplits ?? wsActions?.clearPersonSplits ?? null;
+  const splitSummary = props.splitSummary ?? wsState.splitSummary;
+  const matchingSummary = props.matchingSummary ?? wsState?.matchingSummary ?? null;
+  const groupedTransactions = props.groupedTransactions ?? wsState.groupedTransactions;
+  const visibleCount = props.visibleCount ?? wsState.visibleCount;
+  const totalMatchedCount = props.totalMatchedCount ?? wsState.totalMatchedCount;
+  const hasMore = props.hasMore ?? wsState.hasMoreActivity;
+  const onLoadMore = props.onLoadMore ?? wsActions.loadMoreActivity;
+  const resolveTxCategory = props.resolveTxCategory ?? wsActions.resolveTxCategory;
+  const onOpenEditAccount = props.onOpenEditAccount ?? wsActions.openEditAccountModal;
+  const onOpenNewAccount = props.onOpenNewAccount ?? wsActions.openNewAccountModal;
+  const onOpenEditTransaction = props.onOpenEditTransaction ?? wsActions.openEditTransactionModal;
+  const onOpenStatement =
+    props.onOpenStatement ??
+    (() =>
+      wsActions.openStatementModal({
+        initialAccountIds: activityAccountFilter !== 'all' ? [activityAccountFilter] : null
+      }));
   const accountById = useMemo(() => new Map(accounts.map((item) => [item.id, item])), [accounts]);
   const baseHome = normalizeCurrencyCode(homeCurrency || currencySymbol, 'INR');
   const distinctCurrencies = useMemo(() => {

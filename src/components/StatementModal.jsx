@@ -15,6 +15,9 @@ import {
 } from '../statement';
 import { AppIcon } from './AppIcon';
 import { BottomSheet, SegmentedControl, SelectionChip } from './Controls';
+import { useWorkspaceActions, useWorkspaceState } from '../hooks/useWorkspace';
+
+const EMPTY_ARRAY = [];
 
 const LAYOUT_OPTIONS = [
   { id: 'by_account', label: 'By Account' },
@@ -79,23 +82,32 @@ function triggerStatementHtmlDownload(model, showToast) {
   showToast?.(`Downloaded ${filename}`);
 }
 
-export function StatementModal({
-  theme,
-  accounts = [],
-  transactions = [],
-  categories = [],
-  homeCurrency = 'INR',
-  resolveTxCategory,
-  ownerEmail = '',
-  initialRange = 'month',
-  initialCustomStart = '',
-  initialCustomEnd = '',
-  initialAccountIds = null,
-  showToast,
-  onClose
-}) {
+export function StatementModal(props = {}) {
+  const wsState = useWorkspaceState();
+  const wsActions = useWorkspaceActions();
+
+  const theme = props.theme ?? wsState.theme;
+  const accounts = props.accounts ?? wsState?.accounts ?? EMPTY_ARRAY;
+  const transactions = props.transactions ?? wsState?.transactions ?? EMPTY_ARRAY;
+  const categories = props.categories ?? wsState?.categories ?? EMPTY_ARRAY;
+  const homeCurrency = props.homeCurrency ?? wsState?.homeCurrency ?? 'INR';
+  const resolveTxCategory = props.resolveTxCategory ?? wsActions.resolveTxCategory;
+  const ownerEmail = props.ownerEmail ?? wsState?.session?.user?.email ?? '';
+  const initialRange =
+    props.initialRange ?? wsState?.statementDraft?.initialRange ?? 'month';
+  const initialCustomStart =
+    props.initialCustomStart ?? wsState?.statementDraft?.initialCustomStart ?? '';
+  const initialCustomEnd =
+    props.initialCustomEnd ?? wsState?.statementDraft?.initialCustomEnd ?? '';
+  const initialAccountIds =
+    props.initialAccountIds !== undefined
+      ? props.initialAccountIds
+      : wsState?.statementDraft?.initialAccountIds ?? null;
+  const showToast = props.showToast ?? wsActions.showToast;
+  const onClose = props.onClose ?? wsActions.closeStatementModal;
+
   const baseHome = normalizeCurrencyCode(homeCurrency, 'INR');
-  const todayStr = formatStatementDateInput(new Date());
+  const [todayStr] = useState(() => formatStatementDateInput(new Date()));
 
   const [rangeKey, setRangeKey] = useState(() =>
     STATEMENT_RANGE_PRESETS.some((p) => p.id === initialRange) ? initialRange : 'month'

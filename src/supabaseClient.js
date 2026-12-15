@@ -1,7 +1,9 @@
 import { createClient } from '@supabase/supabase-js';
 
-const supabaseUrl = import.meta.env.VITE_SUPABASE_URL;
-const supabaseAnonKey = import.meta.env.VITE_SUPABASE_ANON_KEY;
+const rawUrl = typeof import.meta !== 'undefined' ? import.meta.env?.VITE_SUPABASE_URL : undefined;
+const rawAnonKey = typeof import.meta !== 'undefined' ? import.meta.env?.VITE_SUPABASE_ANON_KEY : undefined;
+const supabaseUrl = typeof rawUrl === 'string' ? rawUrl.trim() : '';
+const supabaseAnonKey = typeof rawAnonKey === 'string' ? rawAnonKey.trim() : '';
 
 const SUPABASE_REQUEST_TIMEOUT_MS = 15000;
 
@@ -33,8 +35,42 @@ function fetchWithTimeout(input, init = {}) {
   });
 }
 
-export const supabase = createClient(supabaseUrl, supabaseAnonKey, {
-  global: {
-    fetch: fetchWithTimeout
+export function createConfiguredSupabaseClient(rawSupabaseUrl = supabaseUrl, rawSupabaseAnonKey = supabaseAnonKey) {
+  const url = typeof rawSupabaseUrl === 'string' ? rawSupabaseUrl.trim() : '';
+  const anonKey = typeof rawSupabaseAnonKey === 'string' ? rawSupabaseAnonKey.trim() : '';
+
+  const missing = [];
+  if (!url) missing.push('VITE_SUPABASE_URL');
+  if (!anonKey) missing.push('VITE_SUPABASE_ANON_KEY');
+  if (missing.length > 0) {
+    return {
+      client: null,
+      error: `Missing required Supabase configuration: ${missing.join(', ')}.`
+    };
   }
-});
+
+  try {
+    const parsed = new URL(url);
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+      return { client: null, error: 'Invalid VITE_SUPABASE_URL: expected an http:// or https:// URL.' };
+    }
+  } catch {
+    return { client: null, error: 'Invalid VITE_SUPABASE_URL: malformed URL.' };
+  }
+
+  try {
+    const client = createClient(url, anonKey, {
+      global: {
+        fetch: fetchWithTimeout
+      }
+    });
+    return { client, error: '' };
+  } catch (err) {
+    return { client: null, error: String(err?.message || 'Unable to initialize Supabase client.') };
+  }
+}
+
+const initialClientState = createConfiguredSupabaseClient();
+export const supabase = initialClientState.client;
+export const supabaseConfigError = initialClientState.error;
+export const isSupabaseConfigured = Boolean(initialClientState.client) && !initialClientState.error;

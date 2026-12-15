@@ -4,8 +4,9 @@ import { getContrastInkColor } from '../constants';
 import { formatCurrencyAmount, getCurrencyMeta } from '../currencies';
 import { getCategoryAccentColor } from '../analytics';
 import { playQuickChip } from '../sounds';
+import { useWorkspaceActions, useWorkspaceState } from '../hooks/useWorkspace';
 import { AppIcon, CurrencyBadge } from './AppIcon';
-import { CurrencyPicker, ProgressBar, SegmentedControl, SelectionChip } from './Controls';
+import { CurrencyPicker, ProgressBar, SegmentedControl } from './Controls';
 
 const THEME_OPTIONS = [
   { id: 'system', label: 'Auto' },
@@ -41,43 +42,52 @@ const SETTINGS_SECTIONS = [
   { id: 'budgets', label: 'Categories' }
 ];
 
-export function SettingsTab({
-  theme,
-  privacyMode = false,
-  tabTransitionClass,
-  themePref,
-  themeMode,
-  setThemeMode,
-  onOpenThemesTab,
-  homeCurrency = 'INR',
-  onChangeHomeCurrency = null,
-  quickCurrencyCodes = [],
-  extraCurrencyCodes = [],
-  soundEnabled,
-  onToggleSound,
-  settingsSection,
-  setSettingsSection,
-  shortcutEndpointUrl,
-  copyToClipboard,
-  copiedField,
-  onInstallShortcut,
-  settings,
-  onRegenerateToken,
-  isRotatingToken = false,
-  categories,
-  currentMonthSpendByCat,
-  currencySymbol,
-  onOpenNewCategory,
-  onOpenEditCategory,
-  onDeleteCategory,
-  pendingDeleteId,
-  session,
-  isSyncing,
-  pendingSyncCount = 0,
-  pendingSignOutConfirm = false,
-  onSync,
-  onSignOut
-}) {
+export function SettingsTab(props = {}) {
+  const wsState = useWorkspaceState();
+  const wsActions = useWorkspaceActions();
+
+  const theme = props.theme ?? wsState.theme;
+  const privacyMode = props.privacyMode ?? wsState?.privacyMode ?? false;
+  const tabTransitionClass = props.tabTransitionClass ?? wsState.tabTransitionClass;
+  const themePref = props.themePref ?? wsState.themePref;
+  const themeMode = props.themeMode ?? wsState.themeMode;
+  const setThemeMode = props.setThemeMode ?? wsActions.handleSetThemeMode;
+  const onOpenThemesTab = props.onOpenThemesTab ?? wsActions.openThemesTab;
+  const homeCurrency = props.homeCurrency ?? wsState?.homeCurrency ?? 'INR';
+  const onChangeHomeCurrency = props.onChangeHomeCurrency ?? wsActions?.handleChangeHomeCurrency ?? null;
+  const quickCurrencyCodes =
+    props.quickCurrencyCodes ?? wsState?.accounts?.map((a) => a.currency) ?? [];
+  const extraCurrencyCodes =
+    props.extraCurrencyCodes ?? Object.keys(wsState?.fxRates || {});
+  const soundEnabled = props.soundEnabled ?? wsState.soundEnabled;
+  const onToggleSound = props.onToggleSound ?? wsActions.onToggleSound;
+  const settingsSection = props.settingsSection ?? wsState.settingsSection;
+  const setSettingsSection = props.setSettingsSection ?? wsActions.setSettingsSection;
+  const shortcutEndpointUrl = props.shortcutEndpointUrl ?? wsState.shortcutEndpointUrl;
+  const copyToClipboard = props.copyToClipboard ?? wsActions.copyToClipboard;
+  const copiedField = props.copiedField ?? wsState.copiedField;
+  const onInstallShortcut = props.onInstallShortcut ?? wsActions.installAppleShortcut;
+  const settings = props.settings ?? wsState.settings;
+  const onRegenerateToken = props.onRegenerateToken ?? wsActions.regenerateShortcutToken;
+  const isRotatingToken = props.isRotatingToken ?? wsState?.isRotatingToken ?? false;
+  const categories = props.categories ?? wsState.categories;
+  const currentMonthSpendByCat =
+    props.currentMonthSpendByCat ??
+    (wsState?.analyticsData?.homeMonthCatTotals || wsState?.analyticsData?.currentMonthCatTotals);
+  const onOpenNewCategory =
+    props.onOpenNewCategory ?? (() => wsActions.openNewCategoryModal('expense'));
+  const onOpenEditCategory = props.onOpenEditCategory ?? wsActions.openEditCategoryModal;
+  const onDeleteCategory =
+    props.onDeleteCategory ??
+    ((id) => wsActions.confirmOrRunDelete(id, () => wsActions.deleteCategory(id)));
+  const pendingDeleteId = props.pendingDeleteId ?? wsState.pendingDeleteId;
+  const session = props.session ?? wsState.session;
+  const isSyncing = props.isSyncing ?? wsState.isSyncing;
+  const pendingSyncCount = props.pendingSyncCount ?? wsState?.pendingSyncCount ?? 0;
+  const pendingSignOutConfirm =
+    props.pendingSignOutConfirm ?? wsState?.pendingSignOutConfirm ?? false;
+  const onSync = props.onSync ?? wsActions.syncWorkspaceNow;
+  const onSignOut = props.onSignOut ?? wsActions.handleSignOut;
   const [homeCurrencyExpanded, setHomeCurrencyExpanded] = useState(false);
   const homeCurrencyMeta = getCurrencyMeta(homeCurrency);
 
@@ -253,7 +263,7 @@ export function SettingsTab({
 
             <div className="space-y-1">
               <label className={`text-[11px] font-display font-bold uppercase ${theme.textMuted}`}>
-                Personal Webhook URL
+                Webhook Endpoint URL (POST)
               </label>
               <div className="flex items-center gap-1.5">
                 <input
@@ -280,17 +290,17 @@ export function SettingsTab({
               onClick={onInstallShortcut}
               className={`w-full py-3 px-4 rounded-full font-display font-bold text-xs tactile-press ${theme.primaryBtnExpense}`}
             >
-              Copy Personal URL &amp; Install Shortcut
+              Copy Endpoint URL &amp; Install Shortcut
             </button>
 
             <div className={`pt-2 border-t border-dashed space-y-1.5 text-[11px] ${theme.divider} ${theme.textSecondary}`}>
               <p className={`font-display font-bold ${theme.textPrimary}`}>
-                Quick Setup:
+                Quick Setup (Header Auth Recommended):
               </p>
               <ol className="list-decimal list-inside space-y-1 leading-relaxed font-medium">
-                <li>Tap the installer button above to copy your personal endpoint URL.</li>
+                <li>Copy your clean endpoint URL above and your <strong>Shortcut Security Token</strong> below.</li>
                 <li>
-                  In Apple Shortcuts, paste your URL into the setup prompt and confirm <strong>Add Shortcut</strong>.
+                  Configure Apple Shortcuts with <code className="font-mono">POST</code> (or <code className="font-mono">GET</code> for metadata) and send your token in the <code className="font-mono">X-Shortcut-Token</code> HTTP header instead of a query string.
                 </li>
                 <li>
                   Trigger <strong>Tolv</strong> anywhere on iOS — assign it to the <strong>Action Button</strong>,{' '}

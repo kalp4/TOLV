@@ -34,7 +34,8 @@ export default defineConfig({
         skipWaiting: true,
         clientsClaim: true,
         cleanupOutdatedCaches: true,
-        globPatterns: ['**/*.{js,css,html,svg,png,woff2}'],
+        globPatterns: ['index.html', 'registerSW.js', 'assets/**/*.{js,css,svg,png,woff2}'],
+        globIgnores: ['**/node_modules/**/*', 'sw.js', 'workbox-*.js', '**/privacy.html', '**/google*.html'],
         navigateFallback: '/index.html',
         navigateFallbackDenylist: [/^\/api\//, /^\/privacy\.html/, /^\/google[0-9a-f]+\.html/],
         runtimeCaching: [

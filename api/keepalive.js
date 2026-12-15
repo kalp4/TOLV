@@ -52,11 +52,15 @@ export default async function handler(req, res) {
   try {
     const supabase = getSupabaseClient(supabaseUrl, supabaseKey);
     const { data, error } = await supabase.rpc('keep_alive_ping');
-    if (error) return res.status(500).json({ error: error.message });
+    if (error) {
+      console.error('[keepalive] RPC failed:', error.message);
+      return res.status(500).json({ error: 'Keep-alive ping failed' });
+    }
 
     if (req.method === 'HEAD') return res.status(200).send('');
     return res.status(200).json(data);
   } catch (err) {
-    return res.status(500).json({ error: err?.message || 'Keep-alive ping failed' });
+    console.error('[keepalive] Handler error:', err?.message || err);
+    return res.status(500).json({ error: 'Keep-alive ping failed' });
   }
 }

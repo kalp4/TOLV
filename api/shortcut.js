@@ -1,4 +1,5 @@
 import { createClient } from '@supabase/supabase-js';
+import { formatCurrencyAmount, getCurrencyMeta, normalizeCurrencyCode } from '../src/currencies.js';
 
 const DEFAULT_CATEGORIES = [
   'Food & Drinks',
@@ -18,6 +19,15 @@ const CATEGORY_KEYS = [
   'subcategory', 'expense_category', 'income_category', 'chosenitem', 'chosen item',
   'menuresult', 'menu result', 'item', 'categories'
 ];
+const NOTE_KEYS = ['note', 'memo', 'description', 'comment', 'details'];
+const TYPE_KEYS = ['type', 'selectedtype', 'selected_type', 'kind', 'types'];
+const NON_AMOUNT_KEYS = new Set([
+  'token', 'q', 'idempotency_key', 'request_id',
+  ...ACCOUNT_KEYS,
+  ...CATEGORY_KEYS,
+  ...NOTE_KEYS,
+  ...TYPE_KEYS
+]);
 const INCOME_CATEGORY_PATTERN = /income|allowance|salary/i;
 const EXPENSE_TOKEN_PATTERN = /^(expense|spent|spend|debit|-)$/i;
 const INCOME_TOKEN_PATTERN = /^(income|earned|earn|credit|\+)$/i;
@@ -41,6 +51,8 @@ const metaCache = new Map();
 const idempotencyCache = new Map();
 const idempotencyInflight = new Map();
 const rateBuckets = new Map();
+let cachedDistributedStore = null;
+let cachedDistributedConfig = '';
 
 function getSupabaseClient(supabaseUrl, supabaseKey) {
   const configKey = `${supabaseUrl}::${supabaseKey}`;
@@ -64,26 +76,114 @@ function getRateLimitMax() {
   return Number.isFinite(parsed) && parsed >= 0 ? parsed : 120;
 }
 
-function checkRateLimit(bucketKey) {
-  const limit = getRateLimitMax();
-  if (limit === 0) return { allowed: true, retryAfterSec: 0 };
-
-  const now = Date.now();
-  const entry = rateBuckets.get(bucketKey);
-  if (!entry || now >= entry.resetAt) {
-    if (rateBuckets.size >= RATE_LIMIT_MAX_BUCKETS) {
-      const oldestKey = rateBuckets.keys().next().value;
-      if (oldestKey !== undefined) rateBuckets.delete(oldestKey);
-    }
-    rateBuckets.set(bucketKey, { count: 1, resetAt: now + RATE_LIMIT_WINDOW_MS });
-    return { allowed: true, retryAfterSec: 0 };
+function getIpRateLimitMax() {
+  const raw = process.env.SHORTCUT_IP_RATE_LIMIT_MAX;
+  if (raw !== undefined && raw !== '') {
+    const parsed = Number(raw);
+    return Number.isFinite(parsed) && parsed >= 0 ? parsed : 120;
   }
+  return getRateLimitMax();
+}
 
-  entry.count += 1;
-  if (entry.count > limit) {
+function getClientIp(req) {
+  const forwarded = req?.headers?.['x-forwarded-for'];
+  if (typeof forwarded === 'string' && forwarded.trim()) {
+    const first = forwarded.split(',')[0].trim();
+    if (first) return first;
+  } else if (Array.isArray(forwarded) && forwarded.length > 0) {
+    const first = String(forwarded[0] || '').split(',')[0].trim();
+    if (first) return first;
+  }
+  const realIp = req?.headers?.['x-real-ip'];
+  if (typeof realIp === 'string' && realIp.trim()) return realIp.trim();
+  return req?.socket?.remoteAddress || req?.connection?.remoteAddress || 'unknown';
+}
+
+function createMemoryRateLimitStore() {
+  return {
+    async increment(bucketKey, windowMs) {
+      const now = Date.now();
+      const entry = rateBuckets.get(bucketKey);
+      if (!entry || now >= entry.resetAt) {
+        if (rateBuckets.size >= RATE_LIMIT_MAX_BUCKETS) {
+          const oldestKey = rateBuckets.keys().next().value;
+          if (oldestKey !== undefined) rateBuckets.delete(oldestKey);
+        }
+        const resetAt = now + windowMs;
+        rateBuckets.set(bucketKey, { count: 1, resetAt });
+        return { count: 1, resetAt };
+      }
+      entry.count += 1;
+      return { count: entry.count, resetAt: entry.resetAt };
+    }
+  };
+}
+
+function createUpstashRateLimitStore(restUrl, restToken, fallbackStore) {
+  const cleanUrl = String(restUrl).replace(/\/+$/, '');
+  return {
+    async increment(bucketKey, windowMs) {
+      const now = Date.now();
+      const key = `tolv:rl:${bucketKey}`;
+      try {
+        const res = await fetch(`${cleanUrl}/pipeline`, {
+          method: 'POST',
+          headers: {
+            Authorization: `Bearer ${restToken}`,
+            'Content-Type': 'application/json'
+          },
+          body: JSON.stringify([
+            ['INCR', key],
+            ['PTTL', key]
+          ]),
+          signal: AbortSignal.timeout(1500)
+        });
+        if (!res.ok) throw new Error(`Upstash HTTP ${res.status}`);
+        const results = await res.json();
+        const count = Number(results?.[0]?.result ?? 0);
+        const pttl = Number(results?.[1]?.result ?? -1);
+        let ttlMs = pttl;
+        if (count === 1 || pttl < 0) {
+          ttlMs = windowMs;
+          await fetch(`${cleanUrl}/pexpire/${encodeURIComponent(key)}/${windowMs}`, {
+            method: 'POST',
+            headers: { Authorization: `Bearer ${restToken}` },
+            signal: AbortSignal.timeout(1500)
+          }).catch(() => {});
+        }
+        if (Number.isFinite(count) && count > 0) {
+          return { count, resetAt: now + Math.max(1000, ttlMs) };
+        }
+      } catch (err) {
+        console.warn('[shortcut] Distributed rate limiter fallback to memory:', err?.message || err);
+      }
+      return fallbackStore.increment(bucketKey, windowMs);
+    }
+  };
+}
+
+const memoryRateLimitStore = createMemoryRateLimitStore();
+
+function getRateLimitStore() {
+  const restUrl = process.env.UPSTASH_REDIS_REST_URL || process.env.KV_REST_API_URL || '';
+  const restToken = process.env.UPSTASH_REDIS_REST_TOKEN || process.env.KV_REST_API_TOKEN || '';
+  if (!restUrl || !restToken) return memoryRateLimitStore;
+  const cfg = `${restUrl}::${restToken}`;
+  if (!cachedDistributedStore || cachedDistributedConfig !== cfg) {
+    cachedDistributedStore = createUpstashRateLimitStore(restUrl, restToken, memoryRateLimitStore);
+    cachedDistributedConfig = cfg;
+  }
+  return cachedDistributedStore;
+}
+
+async function checkRateLimit(bucketKey, limit = getRateLimitMax()) {
+  if (limit === 0) return { allowed: true, retryAfterSec: 0 };
+  const store = getRateLimitStore();
+  const { count, resetAt } = await store.increment(bucketKey, RATE_LIMIT_WINDOW_MS);
+  if (count > limit) {
     return {
       allowed: false,
-      retryAfterSec: Math.max(1, Math.ceil((entry.resetAt - now) / 1000))
+      retryAfterSec: Math.max(1, Math.ceil((resetAt - Date.now()) / 1000))
     };
   }
   return { allowed: true, retryAfterSec: 0 };
@@ -255,7 +355,7 @@ function extractAmount(payload) {
   }
 
   for (const [key, val] of Object.entries(payload)) {
-    if (key === 'token' || key === 'q' || key === 'idempotency_key' || key === 'request_id') continue;
+    if (NON_AMOUNT_KEYS.has(key)) continue;
     const value = parsePositiveMoney(val);
     if (value > 0) return value;
   }
@@ -479,18 +579,32 @@ function resolveCategory(payload, payloadValues, meta, matchedAccount, type) {
   return { category: fallback, matched: true };
 }
 
-function formatSummaryBanner(data, fallbackAmount, fallbackAccount, selectedCategory, type = 'expense') {
+function formatSummaryBanner(
+  data,
+  fallbackAmount,
+  fallbackAccount,
+  selectedCategory,
+  type = 'expense',
+  fallbackCurrency = 'INR'
+) {
   let result = data;
   if (typeof result === 'string') {
     try { result = JSON.parse(result); } catch { return result; }
   }
   if (result?.error) return `⚠️ ${result.error}`;
 
-  const currency = result?.currency || '₹';
+  const currencyCode = normalizeCurrencyCode(
+    result?.wallet_currency || result?.currency || fallbackCurrency || 'INR',
+    'INR'
+  );
+  const currencyMeta = getCurrencyMeta(currencyCode);
   const amount = Number(result?.amount ?? fallbackAmount ?? 0);
-  const formattedAmt = amount.toLocaleString('en-IN', {
-    minimumFractionDigits: amount % 1 === 0 ? 0 : 2,
-    maximumFractionDigits: 2
+  const absAmount = Math.abs(amount);
+  const hasFraction = Math.abs(absAmount % 1) > 1e-9;
+  const formattedAmt = formatCurrencyAmount(absAmount, currencyCode, {
+    minimumFractionDigits: hasFraction ? currencyMeta.decimals : 0,
+    maximumFractionDigits: currencyMeta.decimals,
+    signed: false
   });
   const accountName = String(result?.wallet_name || result?.wallet || fallbackAccount || 'Account').trim();
   const categoryName = String(selectedCategory || result?.category_name || result?.category || '').trim();
@@ -501,13 +615,14 @@ function formatSummaryBanner(data, fallbackAmount, fallbackAccount, selectedCate
   const categorySuffix = categoryName ? ` • ${categoryName}` : '';
 
   if (newBalance !== undefined && newBalance !== null && !isNaN(Number(newBalance))) {
-    const formattedBalance = Number(newBalance).toLocaleString('en-IN', {
-      minimumFractionDigits: 2,
-      maximumFractionDigits: 2
+    const formattedBalance = formatCurrencyAmount(Number(newBalance), currencyCode, {
+      minimumFractionDigits: currencyMeta.decimals,
+      maximumFractionDigits: currencyMeta.decimals,
+      signed: true
     });
-    return `${badge} ${sign}${currency}${formattedAmt}${categorySuffix}\n💳 ${accountName}: ${currency}${formattedBalance}`;
+    return `${badge} ${sign}${formattedAmt}${categorySuffix}\n💳 ${accountName}: ${formattedBalance}`;
   }
-  return `${badge} ${sign}${currency}${formattedAmt} logged to ${accountName}${categorySuffix}`;
+  return `${badge} ${sign}${formattedAmt} logged to ${accountName}${categorySuffix}`;
 }
 
 async function fetchShortcutMetadata(supabase, token, { useCache = false } = {}) {
@@ -566,7 +681,10 @@ function storeIdempotencyCached(key, body) {
   idempotencyCache.set(key, { expiresAt: Date.now() + IDEMPOTENCY_TTL_MS, body });
 }
 
-async function executeShortcutRpc(supabase, { token, amount, account, category, type, note, idempotencyKey }) {
+async function executeShortcutRpc(
+  supabase,
+  { token, amount, account, category, type, note, idempotencyKey, fallbackCurrency = 'INR' }
+) {
   // Embed [cat:Name] so client synchronization heals category_id if SQL RPC uses a fallback.
   const taggedNote = category ? (note ? `${note} [cat:${category}]` : `[cat:${category}]`) : note;
   const { data, error } = await supabase.rpc('shortcut_quick_log', {
@@ -578,13 +696,21 @@ async function executeShortcutRpc(supabase, { token, amount, account, category, 
     p_note: taggedNote
   });
 
-  if (error) return { status: 500, body: `⚠️ ${error.message}` };
+  if (error) {
+    console.error('[shortcut] RPC error:', error.message);
+    return { status: 500, body: '⚠️ Unable to log transaction' };
+  }
   let parsedData = data;
   if (typeof parsedData === 'string') {
     try { parsedData = JSON.parse(parsedData); } catch {}
   }
-  const summary = formatSummaryBanner(parsedData, amount, account, category, type);
-  if (!parsedData?.error) storeIdempotencyCached(idempotencyKey, summary);
+  const summary = formatSummaryBanner(parsedData, amount, account, category, type, fallbackCurrency);
+  if (parsedData?.error) {
+    const errMsg = String(parsedData.error);
+    const isAuthError = /invalid.*token|unauthorized|missing.*token/i.test(errMsg);
+    return { status: isAuthError ? 401 : 400, body: summary };
+  }
+  storeIdempotencyCached(idempotencyKey, summary);
   return { status: 200, body: summary };
 }
 
@@ -616,6 +742,13 @@ export function __resetShortcutCachesForTest() {
   rateBuckets.clear();
   cachedSupabase = null;
   cachedSupabaseConfig = '';
+  cachedDistributedStore = null;
+  cachedDistributedConfig = '';
+}
+
+function setDeprecationWarning(res, message) {
+  res.setHeader('Deprecation', 'true');
+  res.setHeader('Warning', `299 - "${message}"`);
 }
 
 export default async function handler(req, res) {
@@ -624,12 +757,21 @@ export default async function handler(req, res) {
     return res.status(405).json({ error: 'Method Not Allowed' });
   }
 
-  const supabaseUrl = process.env.VITE_SUPABASE_URL;
-  const supabaseKey = process.env.VITE_SUPABASE_ANON_KEY;
+  const supabaseUrl = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL;
+  const supabaseKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
 
   if (!supabaseUrl || !supabaseKey) {
     setSecurityHeaders(res);
     return res.status(500).send('⚠️ Missing Supabase environment configuration');
+  }
+
+  // Enforce IP-based rate limit prior to body parsing or any Supabase call to prevent invalid-token spraying.
+  const clientIp = getClientIp(req);
+  const ipRate = await checkRateLimit(`ip:${clientIp}`, getIpRateLimitMax());
+  if (!ipRate.allowed) {
+    setSecurityHeaders(res);
+    res.setHeader('Retry-After', String(ipRate.retryAfterSec));
+    return res.status(429).send('⚠️ Too many requests. Please slow down.');
   }
 
   let rawBody;
@@ -645,7 +787,10 @@ export default async function handler(req, res) {
   }
 
   const payload = parseNormalizedPayload(rawBody, req.query || {});
-  const token = req.headers['x-shortcut-token'] || payload.token;
+  const headerToken = unwrapSingleElement(req.headers['x-shortcut-token']);
+  const queryToken = unwrapSingleElement(req.query?.token);
+  const token = headerToken || payload.token;
+  const usedQueryToken = !headerToken && Boolean(queryToken);
 
   if (!token) {
     setSecurityHeaders(res);
@@ -658,10 +803,15 @@ export default async function handler(req, res) {
     return res.status(401).send('⚠️ Missing Shortcut API Token');
   }
 
-  const rate = checkRateLimit(cleanToken);
-  if (!rate.allowed) {
+  if (usedQueryToken) {
+    setDeprecationWarning(res, 'Query token parameter is deprecated; pass X-Shortcut-Token header instead.');
+    console.warn('[shortcut] Deprecated query-string token usage; prefer X-Shortcut-Token header');
+  }
+
+  const tokenRate = await checkRateLimit(`token:${cleanToken}`, getRateLimitMax());
+  if (!tokenRate.allowed) {
     setSecurityHeaders(res);
-    res.setHeader('Retry-After', String(rate.retryAfterSec));
+    res.setHeader('Retry-After', String(tokenRate.retryAfterSec));
     return res.status(429).send('⚠️ Too many requests. Please slow down.');
   }
 
@@ -675,8 +825,24 @@ export default async function handler(req, res) {
     .filter(([k]) => k !== 'token' && k !== 'q' && k !== 'idempotency_key' && k !== 'request_id')
     .map(([, v]) => v);
 
+  const hasShorthandQuery =
+    extractedAmount === 0 && payload.q !== undefined && String(payload.q).trim() !== '';
+
+  const isLegacyGetMutation =
+    req.method === 'GET' && (extractedAmount > 0 || hasShorthandQuery);
+
+  if (isLegacyGetMutation) {
+    if (process.env.ALLOW_LEGACY_GET_SHORTCUT === 'false') {
+      setSecurityHeaders(res);
+      res.setHeader('Allow', 'POST');
+      return res.status(405).send('⚠️ State-mutating GET shortcuts are disabled. Use POST with X-Shortcut-Token.');
+    }
+    setDeprecationWarning(res, 'State-mutating GET shortcut calls are deprecated; use POST with X-Shortcut-Token.');
+    console.warn('[shortcut] Deprecated state-mutating GET request; prefer POST with X-Shortcut-Token');
+  }
+
   // Mode 1: Structured POST payload or explicit amount query parameter.
-  if (req.method === 'POST' || extractedAmount > 0) {
+  if ((req.method === 'POST' && !hasShorthandQuery) || extractedAmount > 0) {
     setSecurityHeaders(res);
     if (!extractedAmount || extractedAmount <= 0) {
       return res.status(400).send('⚠️ Enter a valid amount greater than 0');
@@ -710,6 +876,9 @@ export default async function handler(req, res) {
       }
     }
 
+    const fallbackCurrency =
+      meta?.raw?.wallet_currencies?.[accountPick.account] || meta?.raw?.currency || 'INR';
+
     return commitShortcutEntry(supabase, res, {
       token: cleanToken,
       amount: extractedAmount,
@@ -717,12 +886,13 @@ export default async function handler(req, res) {
       category: categoryPick.category,
       type: resolvedType,
       note: String(payload.note || '').trim(),
-      idempotencyKey: scopedIdemKey
+      idempotencyKey: scopedIdemKey,
+      fallbackCurrency
     });
   }
 
-  // Mode 2: Natural-language single-line query via GET (?q=...).
-  if (req.method === 'GET' && payload.q !== undefined && String(payload.q).trim() !== '') {
+  // Mode 2: Natural-language single-line query via POST ({ q }) or legacy GET (?q=...).
+  if (hasShorthandQuery) {
     setSecurityHeaders(res);
     const rawQuery = String(payload.q).trim();
     if (rawQuery.length > MAX_SHORTHAND_QUERY_LEN) {
@@ -832,6 +1002,8 @@ export default async function handler(req, res) {
       }
     }
     const { matchedAccount, matchedCategory, remaining } = parsed;
+    const fallbackCurrency =
+      meta?.raw?.wallet_currencies?.[matchedAccount] || meta?.raw?.currency || 'INR';
 
     return commitShortcutEntry(supabase, res, {
       token: cleanToken,
@@ -840,7 +1012,8 @@ export default async function handler(req, res) {
       category: matchedCategory,
       type: resolvedType,
       note: remaining.replace(/\s+/g, ' ').trim(),
-      idempotencyKey: scopedIdemKey
+      idempotencyKey: scopedIdemKey,
+      fallbackCurrency
     });
   }
 

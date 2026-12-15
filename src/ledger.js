@@ -187,10 +187,12 @@ async function commitBalanceUpdates(
         break;
       }
 
-      // Zero rows matched previousBalance: verify whether a DB insert trigger already updated or a concurrent writer collided.
+      // Zero rows matched previousBalance on attempt 0: verify whether a synchronous DB trigger already updated balance.
+      // Narrowed strictly to attempt === 0 and non-atomicRpc mode so retries (attempt > 0) or atomic RPC paths
+      // never misclassify concurrent equal-delta writes from other devices as trigger no-ops.
       const freshBalances = await readBalances(db, [[accountId, delta]]);
       const currentBalance = freshBalances[accountId];
-      if (allowTriggerNoop && roundLedgerMoney(currentBalance) === targetBalance) {
+      if (allowTriggerNoop && !atomicRpc && attempt === 0 && roundLedgerMoney(currentBalance) === targetBalance) {
         applied = true;
         break;
       }
@@ -216,9 +218,13 @@ export async function writeTransactionChange(db, changes, executeMutation, optio
       allowTriggerNoop: true,
       atomicRpc
     });
-    return true;
-  } catch {
-    return false;
+    return options.returnResult ? { ok: true, error: null } : true;
+  } catch (error) {
+    console.error('[ledger] Balance update failed after transaction mutation:', error);
+    if (typeof options.onBalanceError === 'function') {
+      options.onBalanceError(error);
+    }
+    return options.returnResult ? { ok: false, error } : false;
   }
 }
 

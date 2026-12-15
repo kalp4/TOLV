@@ -1,0 +1,248 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { supabase } from '../supabaseClient';
+import {
+  CURRENCY_PREFS_KEY,
+  buildCloudCurrencyPayload,
+  fetchLatestFxRates,
+  loadCachedFxRates,
+  loadCurrencyPrefs,
+  mergeCloudCurrencyPayload,
+  normalizeCurrencyCode,
+  saveCurrencyPrefs
+} from '../currencies';
+import { compactOutboxOps, createOutboxOp } from '../outbox';
+
+export function useCurrencySync({
+  userId,
+  initialSettingsCurrency = 'INR',
+  mountedRef,
+  outboxActiveOpIdRef,
+  mutateOutbox,
+  broadcastSyncEvent,
+  scheduleOutboxDrain,
+  syncHandlersRef,
+  onSettingsCurrencyChange
+}) {
+  const [initialCurrencyPrefs] = useState(() =>
+    loadCurrencyPrefs(normalizeCurrencyCode(initialSettingsCurrency || 'INR'))
+  );
+  const [homeCurrency, setHomeCurrency] = useState(initialCurrencyPrefs.homeCurrency);
+  const [walletCurrencies, setWalletCurrencies] = useState(initialCurrencyPrefs.walletCurrencies);
+  const [fxRatesState, setFxRatesState] = useState(() => loadCachedFxRates());
+
+  const initialUpdatedAt = initialCurrencyPrefs.updatedAt || '';
+  const currencyUpdatedAtRef = useRef(initialUpdatedAt);
+  const cloudCurrencySyncTimerRef = useRef(null);
+  const currencySnapshotRef = useRef({
+    homeCurrency,
+    walletCurrencies,
+    updatedAt: initialUpdatedAt
+  });
+
+  useEffect(() => {
+    currencySnapshotRef.current = {
+      homeCurrency,
+      walletCurrencies,
+      updatedAt: currencyUpdatedAtRef.current
+    };
+  }, [homeCurrency, walletCurrencies]);
+
+  const scheduleCloudCurrencyPushRef = useRef(null);
+
+  const pushCurrencyPrefsNow = useCallback(
+    async (overrideSnapshot = null, { queueOnFailure = true } = {}) => {
+      if (!userId) return false;
+      const snap = overrideSnapshot || currencySnapshotRef.current;
+      if (typeof navigator !== 'undefined' && !navigator.onLine) {
+        if (queueOnFailure) scheduleCloudCurrencyPushRef.current?.(snap, { immediateQueue: true });
+        return false;
+      }
+      const payload = buildCloudCurrencyPayload(snap);
+      try {
+        const tasks = [supabase.auth.updateUser({ data: { Tolv_currency_prefs: payload } })];
+        if (snap.homeCurrency) {
+          tasks.push(
+            supabase.from('user_settings').update({ currency: snap.homeCurrency }).eq('user_id', userId)
+          );
+        }
+        const [authRes] = await Promise.all(tasks);
+        if (authRes?.error) throw authRes.error;
+        return true;
+      } catch (err) {
+        if (queueOnFailure) {
+          scheduleCloudCurrencyPushRef.current?.(snap, { immediateQueue: true });
+          return false;
+        }
+        throw err;
+      }
+    },
+    [userId]
+  );
+
+  const scheduleCloudCurrencyPush = useCallback(
+    (partialOverride = {}, { immediateQueue = false } = {}) => {
+      const nowIso = partialOverride.updatedAt || new Date().toISOString();
+      currencyUpdatedAtRef.current = nowIso;
+      const nextSnapshot = {
+        ...currencySnapshotRef.current,
+        ...partialOverride,
+        updatedAt: nowIso
+      };
+      currencySnapshotRef.current = nextSnapshot;
+      saveCurrencyPrefs(nextSnapshot);
+      if (!userId) return;
+
+      const enqueueCurrOp = () => {
+        const op = createOutboxOp({
+          userId,
+          action: 'sync_currency_prefs',
+          entityId: 'currency_prefs',
+          snapshot: nextSnapshot
+        });
+        mutateOutbox((ops) => compactOutboxOps(ops, op, { activeOpId: outboxActiveOpIdRef.current }));
+        broadcastSyncEvent('outbox_updated');
+        if (typeof navigator !== 'undefined' && navigator.onLine) {
+          scheduleOutboxDrain(0);
+        }
+      };
+
+      if (immediateQueue || (typeof navigator !== 'undefined' && !navigator.onLine)) {
+        clearTimeout(cloudCurrencySyncTimerRef.current);
+        cloudCurrencySyncTimerRef.current = null;
+        enqueueCurrOp();
+        return;
+      }
+      clearTimeout(cloudCurrencySyncTimerRef.current);
+      cloudCurrencySyncTimerRef.current = setTimeout(() => {
+        cloudCurrencySyncTimerRef.current = null;
+        enqueueCurrOp();
+      }, 650);
+    },
+    [userId, outboxActiveOpIdRef, mutateOutbox, broadcastSyncEvent, scheduleOutboxDrain]
+  );
+
+  useEffect(() => {
+    scheduleCloudCurrencyPushRef.current = scheduleCloudCurrencyPush;
+  }, [scheduleCloudCurrencyPush]);
+
+  useEffect(() => {
+    if (!syncHandlersRef?.current) return undefined;
+    const handlers = syncHandlersRef.current;
+    handlers.syncCurrencyPrefs = (snap) => pushCurrencyPrefsNow(snap, { queueOnFailure: false });
+    return () => {
+      if (handlers.syncCurrencyPrefs) handlers.syncCurrencyPrefs = null;
+    };
+  }, [syncHandlersRef, pushCurrencyPrefsNow]);
+
+  const flushPendingCurrencyTimer = useCallback(() => {
+    if (cloudCurrencySyncTimerRef.current) {
+      clearTimeout(cloudCurrencySyncTimerRef.current);
+      cloudCurrencySyncTimerRef.current = null;
+      scheduleCloudCurrencyPushRef.current?.(currencySnapshotRef.current, { immediateQueue: true });
+    }
+  }, []);
+
+  const handleChangeHomeCurrency = useCallback(
+    (nextCode) => {
+      const normalized = normalizeCurrencyCode(nextCode, homeCurrency);
+      if (normalized === homeCurrency) return;
+      setHomeCurrency(normalized);
+      onSettingsCurrencyChange?.(normalized);
+      scheduleCloudCurrencyPush({ homeCurrency: normalized });
+    },
+    [homeCurrency, onSettingsCurrencyChange, scheduleCloudCurrencyPush]
+  );
+
+  const reconcileRemoteCurrency = useCallback(
+    (authRemoteCurrency, userSettings, fetchedAccounts) => {
+      const dbWalletCurrMap = {};
+      fetchedAccounts.forEach((w) => {
+        if (w?.id && w?.currency) dbWalletCurrMap[w.id] = normalizeCurrencyCode(w.currency, 'INR');
+      });
+      const mergedRemoteCurrency =
+        authRemoteCurrency && typeof authRemoteCurrency === 'object'
+          ? {
+              ...authRemoteCurrency,
+              homeCurrency: normalizeCurrencyCode(
+                authRemoteCurrency.homeCurrency || userSettings?.currency || 'INR',
+                'INR'
+              ),
+              walletCurrencies: {
+                ...(authRemoteCurrency.walletCurrencies || {}),
+                ...dbWalletCurrMap
+              }
+            }
+          : userSettings?.currency || Object.keys(dbWalletCurrMap).length > 0
+          ? {
+              homeCurrency: normalizeCurrencyCode(userSettings?.currency || 'INR', 'INR'),
+              walletCurrencies: dbWalletCurrMap,
+              updatedAt: currencySnapshotRef.current.updatedAt || ''
+            }
+          : null;
+
+      if (mergedRemoteCurrency) {
+        const mergedCurrPrefs = mergeCloudCurrencyPayload(currencySnapshotRef.current, mergedRemoteCurrency);
+        if (mergedCurrPrefs.changed) {
+          setHomeCurrency(mergedCurrPrefs.homeCurrency);
+          setWalletCurrencies(mergedCurrPrefs.walletCurrencies);
+          currencyUpdatedAtRef.current = mergedCurrPrefs.updatedAt || '';
+          saveCurrencyPrefs(mergedCurrPrefs);
+        }
+        if (mergedCurrPrefs.needsPush) {
+          pushCurrencyPrefsNow(mergedCurrPrefs);
+        }
+      }
+    },
+    [pushCurrencyPrefsNow]
+  );
+
+  const handleCurrencyStorageEvent = useCallback((event) => {
+    if (event.key !== CURRENCY_PREFS_KEY) return false;
+    const nextPrefs = loadCurrencyPrefs();
+    setHomeCurrency(nextPrefs.homeCurrency);
+    setWalletCurrencies(nextPrefs.walletCurrencies);
+    currencyUpdatedAtRef.current = nextPrefs.updatedAt || '';
+    return true;
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    const syncRatesIfStale = () => {
+      if (typeof navigator !== 'undefined' && !navigator.onLine) return;
+      const current = loadCachedFxRates();
+      if (current.isFresh) return;
+      fetchLatestFxRates().then((next) => {
+        if (!cancelled && mountedRef.current && next?.rates) setFxRatesState(next);
+      });
+    };
+
+    syncRatesIfStale();
+    const onFocusOrOnline = () => syncRatesIfStale();
+    const onVisibilityChange = () => {
+      if (document.visibilityState === 'visible') syncRatesIfStale();
+    };
+    window.addEventListener('online', onFocusOrOnline);
+    window.addEventListener('focus', onFocusOrOnline);
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    return () => {
+      cancelled = true;
+      window.removeEventListener('online', onFocusOrOnline);
+      window.removeEventListener('focus', onFocusOrOnline);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+      clearTimeout(cloudCurrencySyncTimerRef.current);
+    };
+  }, [mountedRef]);
+
+  return {
+    homeCurrency,
+    walletCurrencies,
+    setWalletCurrencies,
+    currencySnapshotRef,
+    fxRatesState,
+    scheduleCloudCurrencyPush,
+    flushPendingCurrencyTimer,
+    handleChangeHomeCurrency,
+    reconcileRemoteCurrency,
+    handleCurrencyStorageEvent
+  };
+}

@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef } from 'react';
+import { useWorkspaceActions, useWorkspaceState } from '../hooks/useWorkspace';
 import {
   ArrowDownLeft,
   ArrowLeftRight,
@@ -95,60 +96,66 @@ function formatDateChipLabel(dateStr, todayStr) {
   });
 }
 
-export function KeypadTab({
-  theme,
-  tabTransitionClass,
-  privacyMode,
-  entryType,
-  setEntryType,
-  entryDate,
-  setEntryDate,
-  todayDateStr,
-  setSelectedCategoryId,
-  amountStr,
-  formattedDisplayAmount,
-  amountFontSizeClass,
-  isAmountAnimating,
-  homeCurrency = 'INR',
-  fxRates = null,
-  transferReceiveAmount = '',
-  setTransferReceiveAmount = null,
-  currencySymbol,
-  note,
-  setNote,
-  noteInputRef,
-  recurringPresets,
-  onApplyPreset,
-  selectedAccount,
-  accounts,
-  selectedAccountId,
-  setSelectedAccountId,
-  destinationAccountId,
-  setDestinationAccountId,
-  filteredCategories,
-  selectedCategoryId,
-  onDigitPress,
-  onQuickAddAmount,
-  onSwapTransferAccounts,
-  onSubmitTransaction,
-  onOpenNewAccount,
-  onOpenNewCategory,
-  splitConfig,
-  setSplitConfig,
-  recentTransactions = [],
-  resolveTxCategory,
-  onOpenEditTransaction,
-  hasOpenModal = false,
-  splitSummary = null,
-  analyticsData = null,
-  onSelectTab = null
-}) {
+export function KeypadTab(props = {}) {
+  const wsState = useWorkspaceState();
+  const wsActions = useWorkspaceActions();
+
+  const theme = props.theme ?? wsState.theme;
+  const tabTransitionClass = props.tabTransitionClass ?? wsState.tabTransitionClass;
+  const privacyMode = props.privacyMode ?? wsState.privacyMode;
+  const entryType = props.entryType ?? wsState.entryType;
+  const setEntryType = props.setEntryType ?? wsActions.setEntryType;
+  const entryDate = props.entryDate ?? wsState.entryDate;
+  const setEntryDate = props.setEntryDate ?? wsActions.setEntryDate;
+  const todayDateStr = props.todayDateStr ?? wsState.todayDateStr;
+  const setSelectedCategoryId = props.setSelectedCategoryId ?? wsActions.setSelectedCategoryId;
+  const amountStr = props.amountStr ?? wsState.amountStr;
+  const formattedDisplayAmount = props.formattedDisplayAmount ?? wsState.formattedDisplayAmount;
+  const amountFontSizeClass = props.amountFontSizeClass ?? wsState.amountFontSizeClass;
+  const isAmountAnimating = props.isAmountAnimating ?? wsState.isAmountAnimating;
+  const homeCurrency = props.homeCurrency ?? wsState?.homeCurrency ?? 'INR';
+  const fxRates = props.fxRates ?? wsState?.fxRates ?? null;
+  const transferReceiveAmount = props.transferReceiveAmount ?? wsState?.transferReceiveAmount ?? '';
+  const setTransferReceiveAmount = props.setTransferReceiveAmount ?? wsActions?.setTransferReceiveAmount ?? null;
+  const currencySymbol = props.currencySymbol ?? wsState.currencySymbol;
+  const note = props.note ?? wsState.note;
+  const setNote = props.setNote ?? wsActions.setNote;
+  const noteInputRef = props.noteInputRef ?? wsState.noteInputRef;
+  const recurringPresets = props.recurringPresets ?? wsState.recurringPresets;
+  const onApplyPreset = props.onApplyPreset ?? wsActions.handleApplyPreset;
+  const selectedAccount = props.selectedAccount ?? wsState.selectedAccount;
+  const accounts = props.accounts ?? wsState.accounts;
+  const selectedAccountId = props.selectedAccountId ?? wsState.selectedAccountId;
+  const setSelectedAccountId = props.setSelectedAccountId ?? wsActions.setSelectedAccountId;
+  const destinationAccountId = props.destinationAccountId ?? wsState.destinationAccountId;
+  const setDestinationAccountId = props.setDestinationAccountId ?? wsActions.setDestinationAccountId;
+  const filteredCategories = props.filteredCategories ?? wsState.filteredCategories;
+  const selectedCategoryId = props.selectedCategoryId ?? wsState.selectedCategoryId;
+  const onDigitPress = props.onDigitPress ?? wsActions.handleDigitPress;
+  const onQuickAddAmount = props.onQuickAddAmount ?? wsActions.handleQuickAddAmount;
+  const onSwapTransferAccounts = props.onSwapTransferAccounts ?? wsActions.handleSwapTransferAccounts;
+  const onSubmitTransaction = props.onSubmitTransaction ?? wsActions.submitTransaction;
+  const onOpenNewAccount = props.onOpenNewAccount ?? wsActions.openNewAccountModal;
+  const onOpenNewCategory = props.onOpenNewCategory ?? wsActions.openNewCategoryModal;
+  const splitConfig = props.splitConfig ?? wsState.splitConfig;
+  const setSplitConfig = props.setSplitConfig ?? wsActions.setSplitConfig;
+  const recentTransactions = props.recentTransactions ?? wsState?.recentTransactions ?? [];
+  const resolveTxCategory = props.resolveTxCategory ?? wsActions.resolveTxCategory;
+  const onOpenEditTransaction = props.onOpenEditTransaction ?? wsActions.openEditTransactionModal;
+  const hasOpenModal = props.hasOpenModal ?? wsState?.hasOpenModal ?? false;
+  const splitSummary = props.splitSummary ?? wsState?.splitSummary ?? null;
+  const analyticsData = props.analyticsData ?? wsState?.analyticsData ?? null;
+  const onSelectTab = props.onSelectTab ?? wsActions?.selectTab ?? null;
+
   const clearHoldTimerRef = useRef(null);
   const didLongClearRef = useRef(false);
   const digitPressRef = useRef(onDigitPress);
   const submitRef = useRef(onSubmitTransaction);
-  digitPressRef.current = onDigitPress;
-  submitRef.current = onSubmitTransaction;
+
+  useEffect(() => {
+    digitPressRef.current = onDigitPress;
+    submitRef.current = onSubmitTransaction;
+  }, [onDigitPress, onSubmitTransaction]);
   const accountById = useMemo(() => new Map(accounts.map((item) => [item.id, item])), [accounts]);
 
   const cancelClearHold = () => clearTimeout(clearHoldTimerRef.current);

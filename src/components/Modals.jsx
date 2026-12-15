@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import {
   ArrowDownLeft,
   ArrowLeftRight,
@@ -9,7 +9,8 @@ import {
   Handshake,
   RotateCw
 } from 'lucide-react';
-import { ACCOUNT_COLORS, ACCOUNT_TYPES, CHART_COLORS, getContrastInkColor } from '../constants';
+import { ACCOUNT_COLORS, ACCOUNT_TYPES, CHART_COLORS } from '../constants';
+import { useWorkspaceActions, useWorkspaceState } from '../hooks/useWorkspace';
 import {
   convertCurrencyAmount,
   DEFAULT_RATES_USD,
@@ -57,17 +58,22 @@ function formatLocalDateInput(isoTimestamp) {
   ].join('-');
 }
 
-export function AccountModal({
-  theme,
-  account,
-  homeCurrency = 'INR',
-  extraCurrencyCodes = [],
-  pendingDeleteId,
-  busy,
-  onSave,
-  onDelete,
-  onClose
-}) {
+export function AccountModal(props = {}) {
+  const wsState = useWorkspaceState();
+  const wsActions = useWorkspaceActions();
+
+  const theme = props.theme ?? wsState.theme;
+  const account = props.account !== undefined ? props.account : wsState?.accountDraft?.account || null;
+  const homeCurrency = props.homeCurrency ?? wsState?.homeCurrency ?? 'INR';
+  const extraCurrencyCodes =
+    props.extraCurrencyCodes ?? Object.keys(wsState?.fxRates || {});
+  const pendingDeleteId = props.pendingDeleteId ?? wsState.pendingDeleteId;
+  const busy = props.busy ?? false;
+  const onSave = props.onSave ?? wsActions.saveAccount;
+  const onDelete =
+    props.onDelete ??
+    ((id) => wsActions.confirmOrRunDelete(id, () => wsActions.deleteAccount(id)));
+  const onClose = props.onClose ?? wsActions.closeAccountModal;
   const isEditing = Boolean(account?.id);
   const initialBalance = Number(account?.balance || 0);
   const [name, setName] = useState(account?.name || '');
@@ -209,16 +215,22 @@ export function AccountModal({
   );
 }
 
-export function CategoryModal({
-  theme,
-  category,
-  defaultType = 'expense',
-  pendingDeleteId,
-  busy,
-  onSave,
-  onDelete,
-  onClose
-}) {
+export function CategoryModal(props = {}) {
+  const wsState = useWorkspaceState();
+  const wsActions = useWorkspaceActions();
+
+  const theme = props.theme ?? wsState.theme;
+  const category =
+    props.category !== undefined ? props.category : wsState?.categoryDraft?.category || null;
+  const defaultType =
+    props.defaultType ?? wsState?.categoryDraft?.defaultType ?? 'expense';
+  const pendingDeleteId = props.pendingDeleteId ?? wsState.pendingDeleteId;
+  const busy = props.busy ?? false;
+  const onSave = props.onSave ?? wsActions.saveCategory;
+  const onDelete =
+    props.onDelete ??
+    ((id) => wsActions.confirmOrRunDelete(id, () => wsActions.deleteCategory(id)));
+  const onClose = props.onClose ?? wsActions.closeCategoryModal;
   const isEditing = Boolean(category?.id);
   const [name, setName] = useState(category?.name || '');
   const [type, setType] = useState(category?.type || defaultType);
@@ -366,25 +378,30 @@ function deriveInitialSplitState(transaction) {
   return { enabled: true, mode: 'custom', divisor: 2, isCustomN: false, customShare: String(share), splitWith };
 }
 
-export function TransactionModal({
-  theme,
-  transaction,
-  homeCurrency = 'INR',
-  fxRates = null,
-  currencySymbol,
-  wallets,
-  categories,
-  splitSummary,
-  allTransactions = [],
-  pendingDeleteId,
-  busy,
-  onSave,
-  onRecordSettlement,
-  onClearSplit,
-  onSelectTransaction,
-  onDelete,
-  onClose
-}) {
+export function TransactionModal(props = {}) {
+  const wsState = useWorkspaceState();
+  const wsActions = useWorkspaceActions();
+
+  const theme = props.theme ?? wsState.theme;
+  const transaction = props.transaction ?? wsState.editingTransaction;
+  const homeCurrency = props.homeCurrency ?? wsState?.homeCurrency ?? 'INR';
+  const fxRates = props.fxRates ?? wsState?.fxRates ?? null;
+  const currencySymbol = props.currencySymbol ?? wsState.currencySymbol;
+  const wallets = props.wallets ?? wsState.accounts;
+  const categories = props.categories ?? wsState.categories;
+  const splitSummary = props.splitSummary ?? wsState.splitSummary;
+  const allTransactions = props.allTransactions ?? wsState?.transactions ?? [];
+  const pendingDeleteId = props.pendingDeleteId ?? wsState.pendingDeleteId;
+  const busy = props.busy ?? false;
+  const onSave = props.onSave ?? wsActions.saveEditedTransaction;
+  const onRecordSettlement = props.onRecordSettlement ?? wsActions.recordSettlement;
+  const onClearSplit = props.onClearSplit ?? wsActions.clearSingleSplit;
+  const onSelectTransaction =
+    props.onSelectTransaction ?? wsActions.selectEditingTransaction;
+  const onDelete =
+    props.onDelete ??
+    ((id) => wsActions.confirmOrRunDelete(id, () => wsActions.deleteTransaction(id)));
+  const onClose = props.onClose ?? wsActions.closeEditTransactionModal;
   const isSettlement = isSettlementTx(transaction);
   const parentSplitTx = isSettlement
     ? allTransactions.find((item) => item.id === transaction.split_parent_id) || null
@@ -429,9 +446,12 @@ export function TransactionModal({
   );
   const [settleDate, setSettleDate] = useState(() => formatLocalDateInput(null));
 
-  useEffect(() => {
+  const splitSig = `${transaction.id}:${transaction.my_share ?? ''}:${transaction.amount ?? ''}:${transaction.note ?? ''}`;
+  const [prevSplitSig, setPrevSplitSig] = useState(splitSig);
+  if (splitSig !== prevSplitSig) {
+    setPrevSplitSig(splitSig);
     setSplitState(deriveInitialSplitState(transaction));
-  }, [transaction.id, transaction.my_share, transaction.amount, transaction.note]);
+  }
 
   const sourceWallet = wallets.find((w) => w.id === walletId) || null;
   const destWallet = wallets.find((w) => w.id === toWalletId) || null;

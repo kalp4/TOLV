@@ -73,11 +73,12 @@ tolv/
 
 ## Webhook API Reference
 
-All requests to `/api/shortcut` authenticate via the `x-shortcut-token` HTTP header or the `token` query parameter.
+All requests to `/api/shortcut` should authenticate via the `X-Shortcut-Token` HTTP header (query parameter `?token=` is deprecated and emits a deprecation warning header).
 
-### 1. Retrieve Account Metadata
+### 1. Retrieve Account Metadata (Read-Only)
 ```http
-GET /api/shortcut?token=<SHORTCUT_TOKEN>
+GET /api/shortcut
+X-Shortcut-Token: <SHORTCUT_TOKEN>
 ```
 Returns active wallets and categories in both lowercase and TitleCase keys to populate dynamic selection menus across iOS versions.
 
@@ -92,13 +93,13 @@ Returns active wallets and categories in both lowercase and TitleCase keys to po
 }
 ```
 
-### 2. Record Structured Transaction
+### 2. Record Structured Transaction (Recommended)
 ```http
 POST /api/shortcut
 Content-Type: application/json
-x-shortcut-token: <SHORTCUT_TOKEN>
+X-Shortcut-Token: <SHORTCUT_TOKEN>
 ```
-Accepts JSON, `application/x-www-form-urlencoded`, or query parameters. Fuzzy-matches wallet and category names (stripping emojis and whitespace) before falling back to the primary wallet/category.
+Accepts JSON, `application/x-www-form-urlencoded`, or shorthand `q` inside `POST` payloads. Fuzzy-matches wallet and category names (stripping emojis and whitespace) before falling back to the primary wallet/category.
 
 **Request Body:**
 ```json
@@ -117,14 +118,11 @@ Accepts JSON, `application/x-www-form-urlencoded`, or query parameters. Fuzzy-ma
 💳 UPI: ₹2,850.00
 ```
 
-### 3. Record Shorthand Query
+### 3. Legacy Shorthand Query (Deprecated)
 ```http
 GET /api/shortcut?token=<SHORTCUT_TOKEN>&q=<ENCODED_STRING>
 ```
-Parses a single freeform string for amount, direction (`+` or keywords like `income`/`earned`), wallet name, category prefix, and note remainder.
-
-- **Expense:** `/api/shortcut?token=TOKEN&q=150%20upi%20food%20coffee`
-- **Income:** `/api/shortcut?token=TOKEN&q=%2B500%20cash%20allowance`
+> **Deprecated:** State-mutating `GET` requests and `?token=` query parameters emit `Deprecation: true` / `Warning` headers. Set `ALLOW_LEGACY_GET_SHORTCUT=false` in Vercel to block state-mutating `GET` calls once all devices use `POST` + `X-Shortcut-Token`.
 
 ## Database Schema
 
@@ -181,10 +179,11 @@ Configure a Supabase project with the following tables and RPC functions (and ap
 
 2. Create a `.env` file in the root directory:
    ```env
-   VITE_SUPABASE_URL=[https://your-project-ref.supabase.co](https://your-project-ref.supabase.co)
+   VITE_SUPABASE_URL=https://your-project-ref.supabase.co
    VITE_SUPABASE_ANON_KEY=your-supabase-anon-key
+   SUPABASE_SERVICE_ROLE_KEY=your-supabase-service-role-key
    ```
-   *Both variables must also be configured in your Vercel project settings so the serverless functions in `api/` can initialize Supabase. Optionally add `CRON_SECRET` in Vercel to lock down `/api/keepalive` to Vercel Cron requests.*
+   *Configure `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`, and `SUPABASE_SERVICE_ROLE_KEY` in your Vercel project settings. `SUPABASE_SERVICE_ROLE_KEY` is used exclusively server-side by `/api/shortcut` (never prefix it with `VITE_`). Optionally configure `CRON_SECRET` to lock down `/api/keepalive`, `ALLOW_LEGACY_GET_SHORTCUT=false` to disable state-mutating `GET` calls, and `UPSTASH_REDIS_REST_URL` / `UPSTASH_REDIS_REST_TOKEN` (or `KV_REST_API_URL` / `KV_REST_API_TOKEN`) for distributed rate limiting.*
 
 3. Start the Vite development server:
    ```bash

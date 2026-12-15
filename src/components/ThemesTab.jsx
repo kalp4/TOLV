@@ -28,7 +28,8 @@ import {
   sanitizeCustomTheme,
   synthesizeFullPalette
 } from '../themes';
-import { playCopy, playError, playQuickChip, playSuccess, playSurprise } from '../sounds';
+import { playError, playQuickChip, playSuccess, playSurprise } from '../sounds';
+import { useWorkspaceActions, useWorkspaceState } from '../hooks/useWorkspace';
 import { SegmentedControl, SelectionChip } from './Controls';
 
 const STUDIO_VIEWS = [
@@ -311,27 +312,21 @@ function ThemeFullPreview({ palette, isSignatureLight = false, isSignatureDark =
 
 function ColorSlotInput({ theme, label, hint, value, autoValue, isOptional = false, onChange, onReset }) {
   const effectiveHex = value || autoValue;
-  const [textValue, setTextValue] = useState(effectiveHex);
-
-  useEffect(() => {
-    setTextValue(effectiveHex);
-  }, [effectiveHex]);
+  const [draftText, setDraftText] = useState(null);
+  const textValue = draftText ?? effectiveHex;
 
   const handleHexTextChange = (raw) => {
-    setTextValue(raw);
+    setDraftText(raw);
     if (isValidHex(raw)) {
       onChange(normalizeHex(raw));
     }
   };
 
   const handleHexBlur = () => {
-    if (isValidHex(textValue)) {
-      const normalized = normalizeHex(textValue);
-      setTextValue(normalized);
-      onChange(normalized);
-    } else {
-      setTextValue(effectiveHex);
+    if (draftText !== null && isValidHex(draftText)) {
+      onChange(normalizeHex(draftText));
     }
+    setDraftText(null);
   };
 
   return (
@@ -396,26 +391,30 @@ const SURFACE_DEPTH_OPTIONS = [
   { id: 'flat', label: 'Flat' }
 ];
 
-export function ThemesTab({
-  theme,
-  tabTransitionClass,
-  themePref,
-  themeMode,
-  setThemeMode,
-  surfaceStyle = 'tactile',
-  onChangeSurfaceStyle = null,
-  themeSyncStatus = 'local',
-  systemPrefersDark,
-  customThemes,
-  onSelectTheme,
-  onSaveCustomTheme,
-  onDeleteCustomTheme,
-  pendingDeleteId,
-  onPreviewTheme,
-  onBackToSettings,
-  showToast,
-  copyToClipboard
-}) {
+export function ThemesTab(props = {}) {
+  const wsState = useWorkspaceState();
+  const wsActions = useWorkspaceActions();
+
+  const theme = props.theme ?? wsState.theme;
+  const tabTransitionClass = props.tabTransitionClass ?? wsState.tabTransitionClass;
+  const themePref = props.themePref ?? wsState.themePref;
+  const themeMode = props.themeMode ?? wsState.themeMode;
+  const setThemeMode = props.setThemeMode ?? wsActions.handleSetThemeMode;
+  const surfaceStyle = props.surfaceStyle ?? wsState?.surfaceStyle ?? 'tactile';
+  const onChangeSurfaceStyle =
+    props.onChangeSurfaceStyle ?? wsActions?.handleChangeSurfaceStyle ?? null;
+  const themeSyncStatus = props.themeSyncStatus ?? wsState?.themeSyncStatus ?? 'local';
+  const systemPrefersDark = props.systemPrefersDark ?? wsState.systemPrefersDark;
+  const customThemes = props.customThemes ?? wsState.customThemes;
+  const onSelectTheme = props.onSelectTheme ?? wsActions.handleSelectTheme;
+  const onSaveCustomTheme = props.onSaveCustomTheme ?? wsActions.handleSaveCustomTheme;
+  const onDeleteCustomTheme = props.onDeleteCustomTheme ?? wsActions.deleteCustomTheme;
+  const pendingDeleteId = props.pendingDeleteId ?? wsState.pendingDeleteId;
+  const onPreviewTheme = props.onPreviewTheme ?? wsActions.setPreviewState;
+  const onBackToSettings =
+    props.onBackToSettings ?? (() => wsActions.selectTab('settings'));
+  const showToast = props.showToast ?? wsActions.showToast;
+  const copyToClipboard = props.copyToClipboard ?? wsActions.copyToClipboard;
   const [studioView, setStudioView] = useState('gallery');
   const [galleryFilter, setGalleryFilter] = useState('all');
 

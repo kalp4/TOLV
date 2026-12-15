@@ -4,17 +4,30 @@ import { Readable } from 'node:stream';
 import shortcutHandler, { __resetShortcutCachesForTest } from '../api/shortcut.js';
 import keepaliveHandler from '../api/keepalive.js';
 
-function withMockFetch(fn, metaOverride = null) {
+function withMockFetch(fn, metaOverride = null, rpcOverride = null) {
   const originalFetch = globalThis.fetch;
   const calls = [];
   globalThis.fetch = async (input, init) => {
     const url = typeof input === 'string' ? input : input?.url || '';
+    if (url.includes('mock-upstash.local')) {
+      if (typeof rpcOverride === 'function') {
+        const custom = await rpcOverride(url, init, calls);
+        if (custom) return custom;
+      }
+      return new Response(JSON.stringify([{ result: 1 }, { result: 60000 }]), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' }
+      });
+    }
     if (!url.includes('mock-test.supabase.local')) {
       return originalFetch(input, init);
     }
     let body = {};
     try { body = JSON.parse(init?.body || '{}'); } catch {}
-    calls.push({ url, body });
+    const headers = init?.headers instanceof Headers
+      ? Object.fromEntries(init.headers.entries())
+      : (init?.headers || {});
+    calls.push({ url, body, headers });
 
     if (url.endsWith('/rpc/shortcut_get_meta')) {
       const metaPayload =
@@ -30,6 +43,10 @@ function withMockFetch(fn, metaOverride = null) {
       );
     }
     if (url.endsWith('/rpc/shortcut_quick_log')) {
+      if (typeof rpcOverride === 'function') {
+        const custom = await rpcOverride(url, { body, headers }, calls);
+        if (custom) return custom;
+      }
       return new Response(
         JSON.stringify({
           amount: body.p_amount,
@@ -43,6 +60,10 @@ function withMockFetch(fn, metaOverride = null) {
       );
     }
     if (url.endsWith('/rpc/keep_alive_ping')) {
+      if (typeof rpcOverride === 'function') {
+        const custom = await rpcOverride(url, { body, headers }, calls);
+        if (custom) return custom;
+      }
       return new Response(JSON.stringify({ ok: true }), { status: 200, headers: { 'Content-Type': 'application/json' } });
     }
     return new Response('{}', { status: 404 });
@@ -83,6 +104,7 @@ function makeStreamReq(method, chunks, { headers = {}, query = {} } = {}) {
 test('api/shortcut rejects oversized payloads, malformed numbers, arrays, and fixes split UTF-8 + shorthand +', async () => {
   process.env.VITE_SUPABASE_URL = 'http://mock-test.supabase.local';
   process.env.VITE_SUPABASE_ANON_KEY = 'mock-anon-key';
+  process.env.SUPABASE_SERVICE_ROLE_KEY = 'mock-service-role-key';
   process.env.SHORTCUT_RATE_LIMIT_MAX = '0';
   __resetShortcutCachesForTest();
 
@@ -177,6 +199,7 @@ test('api/shortcut rejects oversized payloads, malformed numbers, arrays, and fi
 test('api/shortcut enforces rate limit when enabled and api/keepalive checks method & CRON_SECRET', async () => {
   process.env.VITE_SUPABASE_URL = 'http://mock-test.supabase.local';
   process.env.VITE_SUPABASE_ANON_KEY = 'mock-anon-key';
+  process.env.SUPABASE_SERVICE_ROLE_KEY = 'mock-service-role-key';
   process.env.SHORTCUT_RATE_LIMIT_MAX = '2';
   process.env.CRON_SECRET = 'super-secret-cron';
   __resetShortcutCachesForTest();
@@ -213,6 +236,7 @@ test('api/shortcut enforces rate limit when enabled and api/keepalive checks met
 test('api/shortcut does not resurrect deleted default categories when user has custom categories', async () => {
   process.env.VITE_SUPABASE_URL = 'http://mock-test.supabase.local';
   process.env.VITE_SUPABASE_ANON_KEY = 'mock-anon-key';
+  process.env.SUPABASE_SERVICE_ROLE_KEY = 'mock-service-role-key';
   process.env.SHORTCUT_RATE_LIMIT_MAX = '0';
   __resetShortcutCachesForTest();
 
@@ -319,5 +343,246 @@ test('api/shortcut does not resurrect deleted default categories when user has c
       assert.deepEqual(rFallback.body.Income, ['Income & Allowance']);
     },
     { currency: '₹', wallets: ['Cash'] }
+  );
+});
+
+test('api/shortcut uses SUPABASE_SERVICE_ROLE_KEY, rejects missing service key, and prevents numeric non-amount fallback', async () => {
+  process.env.VITE_SUPABASE_URL = 'http://mock-test.supabase.local';
+  process.env.VITE_SUPABASE_ANON_KEY = 'mock-anon-key';
+  delete process.env.SUPABASE_SERVICE_ROLE_KEY;
+  process.env.SHORTCUT_RATE_LIMIT_MAX = '0';
+  __resetShortcutCachesForTest();
+
+  // Must fail with 500 when SUPABASE_SERVICE_ROLE_KEY is missing even if anon key is set
+  const rMissingKey = makeRes();
+  await shortcutHandler(
+    { method: 'POST', headers: { 'x-shortcut-token': 't1' }, query: {}, body: { amount: 50 }, readableEnded: true },
+    rMissingKey
+  );
+  assert.equal(rMissingKey.statusCode, 500);
+
+  process.env.SUPABASE_SERVICE_ROLE_KEY = 'mock-service-role-key';
+  __resetShortcutCachesForTest();
+
+  await withMockFetch(async (calls) => {
+    // Numeric note/wallet/category/type must never be misparsed as amount
+    for (const badBody of [
+      { wallet: 'Cash', category: 'Food', type: 'expense', note: '1234' },
+      { wallet: '42', category: 'Food', type: 'expense', note: 'Coffee' },
+      { wallet: 'Cash', category: '99', type: 'expense' },
+      { wallet: 'Cash', account: '555', type: '10' }
+    ]) {
+      const rBad = makeRes();
+      await shortcutHandler(
+        { method: 'POST', headers: { 'x-shortcut-token': 't1' }, query: {}, body: badBody, readableEnded: true },
+        rBad
+      );
+      assert.equal(rBad.statusCode, 400);
+    }
+
+    // Valid POST verifies SUPABASE_SERVICE_ROLE_KEY header is used and POST shorthand works
+    const rOk = makeRes();
+    await shortcutHandler(
+      { method: 'POST', headers: { 'x-shortcut-token': 't1' }, query: {}, body: { q: '150 cash food lunch' }, readableEnded: true },
+      rOk
+    );
+    assert.equal(rOk.statusCode, 200);
+    assert.equal(calls.at(-1).headers.apikey, 'mock-service-role-key');
+    assert.equal(calls.at(-1).body.p_amount, 150);
+    assert.equal(calls.at(-1).body.p_wallet_name, 'Cash');
+  });
+});
+
+test('api/shortcut returns proper 401/400/500 statuses, formats multi-currency banners, and enforces IP + distributed rate limits', async () => {
+  process.env.VITE_SUPABASE_URL = 'http://mock-test.supabase.local';
+  process.env.SUPABASE_SERVICE_ROLE_KEY = 'mock-service-role-key';
+  process.env.SHORTCUT_RATE_LIMIT_MAX = '0';
+  __resetShortcutCachesForTest();
+
+  // 1. executeShortcutRpc returns 401 for invalid token, 400 for business validation errors, and masks raw DB errors
+  await withMockFetch(
+    async () => {
+      const r401 = makeRes();
+      await shortcutHandler(
+        { method: 'POST', headers: { 'x-shortcut-token': 't1' }, query: {}, body: { amount: 50, wallet: 'UPI' }, readableEnded: true },
+        r401
+      );
+      assert.equal(r401.statusCode, 401);
+      assert.ok(r401.body.includes('Invalid Shortcut Token'));
+    },
+    null,
+    async () => new Response(JSON.stringify({ error: 'Invalid Shortcut Token' }), { status: 200, headers: { 'Content-Type': 'application/json' } })
+  );
+
+  __resetShortcutCachesForTest();
+  await withMockFetch(
+    async () => {
+      const r400 = makeRes();
+      await shortcutHandler(
+        { method: 'POST', headers: { 'x-shortcut-token': 't1' }, query: {}, body: { amount: 50, wallet: 'UPI' }, readableEnded: true },
+        r400
+      );
+      assert.equal(r400.statusCode, 400);
+      assert.ok(r400.body.includes('Wallet balance insufficient'));
+    },
+    null,
+    async () => new Response(JSON.stringify({ error: 'Wallet balance insufficient' }), { status: 200, headers: { 'Content-Type': 'application/json' } })
+  );
+
+  // 2. Multi-currency formatting (USD, JPY, KWD)
+  for (const [currency, amount, newBal, expectedAmt, expectedBal] of [
+    ['USD', 42.5, 1250.75, '$42.50', '$1,250.75'],
+    ['JPY', 500, 12000, '¥500', '¥12,000'],
+    ['KWD', 12.345, 100.5, 'KWD 12.345', 'KWD 100.500']
+  ]) {
+    __resetShortcutCachesForTest();
+    await withMockFetch(
+      async () => {
+        const res = makeRes();
+        await shortcutHandler(
+          { method: 'POST', headers: { 'x-shortcut-token': 't1' }, query: {}, body: { amount, wallet: 'UPI' }, readableEnded: true },
+          res
+        );
+        assert.equal(res.statusCode, 200);
+        assert.ok(res.body.includes(expectedAmt), `Expected ${expectedAmt} in ${res.body}`);
+        assert.ok(res.body.includes(expectedBal), `Expected ${expectedBal} in ${res.body}`);
+      },
+      null,
+      async () =>
+        new Response(
+          JSON.stringify({
+            amount,
+            wallet_name: 'Global Card',
+            category_name: 'Food',
+            type: 'expense',
+            currency,
+            new_balance: newBal
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } }
+        )
+    );
+  }
+
+  // 3. IP rate limiting blocks invalid-token spraying BEFORE any Supabase call
+  process.env.SHORTCUT_RATE_LIMIT_MAX = '2';
+  __resetShortcutCachesForTest();
+  await withMockFetch(
+    async (calls) => {
+      for (const badToken of ['bad-a', 'bad-b']) {
+        const res = makeRes();
+        await shortcutHandler(
+          {
+            method: 'GET',
+            headers: { 'x-forwarded-for': '203.0.113.55' },
+            query: { token: badToken },
+            readableEnded: true
+          },
+          res
+        );
+        assert.equal(res.statusCode, 401);
+      }
+      const callsBeforeBlocked = calls.length;
+      const rBlocked = makeRes();
+      await shortcutHandler(
+        {
+          method: 'GET',
+          headers: { 'x-forwarded-for': '203.0.113.55' },
+          query: { token: 'bad-c' },
+          readableEnded: true
+        },
+        rBlocked
+      );
+      assert.equal(rBlocked.statusCode, 429);
+      assert.equal(calls.length, callsBeforeBlocked, 'Blocked IP spray must not hit Supabase');
+    },
+    () => ({ error: 'Invalid Shortcut Token' })
+  );
+
+  // 4. Distributed Upstash/KV store interface integration
+  process.env.UPSTASH_REDIS_REST_URL = 'https://mock-upstash.local';
+  process.env.UPSTASH_REDIS_REST_TOKEN = 'upstash-tok';
+  process.env.SHORTCUT_RATE_LIMIT_MAX = '2';
+  __resetShortcutCachesForTest();
+  const redisCounts = new Map();
+  await withMockFetch(
+    async () => {
+      const r1 = makeRes();
+      const r2 = makeRes();
+      const r3 = makeRes();
+      await shortcutHandler({ method: 'GET', headers: { 'x-shortcut-token': 'up-tok', 'x-forwarded-for': '198.51.100.1' }, query: {}, readableEnded: true }, r1);
+      await shortcutHandler({ method: 'GET', headers: { 'x-shortcut-token': 'up-tok', 'x-forwarded-for': '198.51.100.2' }, query: {}, readableEnded: true }, r2);
+      await shortcutHandler({ method: 'GET', headers: { 'x-shortcut-token': 'up-tok', 'x-forwarded-for': '198.51.100.3' }, query: {}, readableEnded: true }, r3);
+      assert.equal(r1.statusCode, 200);
+      assert.equal(r2.statusCode, 200);
+      assert.equal(r3.statusCode, 429);
+      assert.equal(redisCounts.get('tolv:rl:token:up-tok'), 3);
+    },
+    null,
+    async (url, init) => {
+      if (url.includes('/pipeline')) {
+        const cmds = JSON.parse(init?.body || '[]');
+        const key = cmds?.[0]?.[1];
+        const nextCount = (redisCounts.get(key) || 0) + 1;
+        redisCounts.set(key, nextCount);
+        return new Response(JSON.stringify([{ result: nextCount }, { result: 60000 }]), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' }
+        });
+      }
+      return null;
+    }
+  );
+  delete process.env.UPSTASH_REDIS_REST_URL;
+  delete process.env.UPSTASH_REDIS_REST_TOKEN;
+
+  // 5. Legacy GET mutations warn via Deprecation header and can be gated by ALLOW_LEGACY_GET_SHORTCUT=false while Mode 3 stays open
+  process.env.SHORTCUT_RATE_LIMIT_MAX = '0';
+  __resetShortcutCachesForTest();
+  await withMockFetch(async () => {
+    const rDeprecated = makeRes();
+    await shortcutHandler(
+      { method: 'GET', headers: {}, query: { token: 't1', q: '100 cash food' }, readableEnded: true },
+      rDeprecated
+    );
+    assert.equal(rDeprecated.statusCode, 200);
+    assert.equal(rDeprecated.headers.deprecation, 'true');
+    assert.ok(rDeprecated.headers.warning);
+
+    process.env.ALLOW_LEGACY_GET_SHORTCUT = 'false';
+    const rBlockedGet = makeRes();
+    await shortcutHandler(
+      { method: 'GET', headers: { 'x-shortcut-token': 't1' }, query: { q: '100 cash food' }, readableEnded: true },
+      rBlockedGet
+    );
+    assert.equal(rBlockedGet.statusCode, 405);
+
+    const rMetaReadOnly = makeRes();
+    await shortcutHandler(
+      { method: 'GET', headers: { 'x-shortcut-token': 't1' }, query: {}, readableEnded: true },
+      rMetaReadOnly
+    );
+    assert.equal(rMetaReadOnly.statusCode, 200);
+    delete process.env.ALLOW_LEGACY_GET_SHORTCUT;
+  });
+
+  // 6. keepalive masks raw database errors
+  process.env.CRON_SECRET = 'super-secret-cron';
+  await withMockFetch(
+    async () => {
+      const kErr = makeRes();
+      await keepaliveHandler({ method: 'GET', headers: { authorization: 'Bearer super-secret-cron' } }, kErr);
+      assert.equal(kErr.statusCode, 500);
+      assert.deepEqual(kErr.body, { error: 'Keep-alive ping failed' });
+    },
+    null,
+    async (url) => {
+      if (url.endsWith('/rpc/keep_alive_ping')) {
+        return new Response(JSON.stringify({ message: 'internal relation secret_table error' }), {
+          status: 500,
+          headers: { 'Content-Type': 'application/json' }
+        });
+      }
+      return null;
+    }
   );
 });
