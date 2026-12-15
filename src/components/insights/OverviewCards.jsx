@@ -331,7 +331,7 @@ export function OverviewCards({
                   aria-label="Liquid balance trajectory chart"
                 >
                   <defs>
-                    <linearGradient id="veloBalanceGrad" x1="0" y1="0" x2="0" y2="1">
+                    <linearGradient id="tolvBalanceGrad" x1="0" y1="0" x2="0" y2="1">
                       <stop
                         offset="0%"
                         stopColor={safeTrajectory.change >= 0 ? theme.incomeHex : theme.expenseHex}
@@ -356,7 +356,7 @@ export function OverviewCards({
                     opacity="0.65"
                   />
 
-                  <path fill="url(#veloBalanceGrad)" d={balanceGeometry.areaPath} />
+                  <path fill="url(#tolvBalanceGrad)" d={balanceGeometry.areaPath} />
                   <path
                     fill="none"
                     stroke={safeTrajectory.change >= 0 ? theme.incomeHex : theme.expenseHex}

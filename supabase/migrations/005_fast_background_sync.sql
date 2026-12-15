@@ -1,4 +1,4 @@
--- Optional Velo Fast Background Sync & Single-RTT Atomic Ledger RPCs
+-- Optional Tolv Fast Background Sync & Single-RTT Atomic Ledger RPCs
 -- Run this in your Supabase SQL Editor to combine transaction mutations + wallet balance updates
 -- into single round-trips and enable tiny ~200-byte change-digest checks on focus/resume.
 -- Safe to re-run (idempotent) and compatible with schemas both with and without balance triggers.

@@ -1,4 +1,4 @@
--- TAPX Split & Reimbursable Expenses Migration (Option A)
+-- Tolv Split & Reimbursable Expenses Migration (Option A)
 -- Run this in your Supabase SQL Editor before logging split or settlement transactions.
 
 alter table public.transactions

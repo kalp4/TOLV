@@ -1,4 +1,4 @@
--- Velo Performance Indexes & Atomic Ledger RPC Migration
+-- Tolv Performance Indexes & Atomic Ledger RPC Migration
 -- Apply in Supabase SQL Editor to optimize multi-user query scaling and guarantee atomic wallet balances.
 
 create index if not exists idx_transactions_user_created

@@ -1,4 +1,4 @@
-// Auto-indexed registry of all built-in TapX icons from lucide-react.
+// Auto-indexed registry of all built-in Tolv icons from lucide-react.
 import { resolveIconKey } from './iconCatalog.js';
 
 import { default as activityIcon, __iconData as activityData } from 'lucide-react/icons/activity';

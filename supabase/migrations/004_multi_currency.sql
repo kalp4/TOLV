@@ -1,4 +1,4 @@
--- Optional Velo Multi-Currency Column Migration
+-- Optional Tolv Multi-Currency Column Migration
 -- Per-wallet currencies and cross-currency transfers also work automatically via metadata & note tags before running this SQL.
 
 alter table public.wallets

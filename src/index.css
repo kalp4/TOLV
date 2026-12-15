@@ -1097,7 +1097,7 @@ html[data-surface-style='flat'] .v-list-row {
 }
 
 /* Printable Bank-Grade Statement Layout Reset */
-#velo-print-root {
+#tolv-print-root {
   display: none;
 }
 
@@ -1126,7 +1126,7 @@ html[data-surface-style='flat'] .v-list-row {
     display: none !important;
   }
 
-  #velo-print-root {
+  #tolv-print-root {
     display: block !important;
     position: static !important;
     width: 100% !important;

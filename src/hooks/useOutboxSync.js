@@ -71,7 +71,7 @@ export function useOutboxSync({
   );
 
   const withUserLedgerLock = useCallback(
-    (task) => (navigator.locks?.request ? navigator.locks.request(`tapx-sync-${userId}`, task) : task()),
+    (task) => (navigator.locks?.request ? navigator.locks.request(`tolv-sync-${userId}`, task) : task()),
     [userId]
   );
 

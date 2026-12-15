@@ -172,8 +172,8 @@ Configure a Supabase project with the following tables and RPC functions (and ap
 
 1. Clone the repository and install dependencies:
    ```bash
-   git clone [https://github.com/kalp4/tolv.git](https://github.com/kalp4/tolv.git)
-   cd tolv
+   git clone https://github.com/kalp4/TOLV.git
+   cd TOLV
    npm install
    ```
 
