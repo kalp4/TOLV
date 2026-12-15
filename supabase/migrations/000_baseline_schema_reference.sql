@@ -2,8 +2,8 @@
 -- Purpose: Reproducible schema, RLS, and baseline RPC reference for fresh Supabase projects.
 -- Safe on existing databases: tables/policies use IF NOT EXISTS and existing RPCs are preserved (avoids SQL 42P13 return-type conflicts).
 -- Recommended migration run order:
---   Fresh DB:    000 -> 001 -> 002 -> 003 -> 004 -> 005 -> 006 -> 007
---   Existing DB: 007 (or 000 -> 007 safely)
+--   Fresh DB:    000 -> 001 -> 002 -> 003 -> 004 -> 005 -> 006 -> 007 -> 008
+--   Existing DB: 007 -> 008 (or 000 -> 008 safely)
 
 create extension if not exists pgcrypto;
 
@@ -107,6 +107,9 @@ begin
       with check (auth.uid() = user_id);
   end if;
 end $$;
+
+grant select, insert, update, delete on table public.user_settings, public.wallets, public.categories, public.transactions to authenticated;
+grant all on table public.user_settings, public.wallets, public.categories, public.transactions to service_role;
 
 -- Keep-alive health check RPC for scheduled Vercel Cron (/api/keepalive)
 -- Guarded with to_regprocedure so existing databases keeping an older keep_alive_ping() return type never hit SQL 42P13.

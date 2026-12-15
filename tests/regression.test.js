@@ -599,7 +599,12 @@ test('regression: vercel.json CSP matches index.html inline boot script hash and
   assert.ok(mig007.includes('revoke execute on function public.shortcut_get_meta(text)'));
   assert.ok(mig007.includes('to service_role'));
   assert.ok(mig007.includes('user_sync_state'));
+  assert.ok(mig007.includes('grant select, insert, update on table public.user_sync_state to authenticated'));
   assert.ok(mig007.includes('order by id'));
   assert.ok(mig007.includes('for update'));
   assert.ok(!mig007.includes('hashtext('), 'O(1) get_workspace_sync_digest must not full-scan hashtext transactions');
+
+  const mig008 = readFileSync(new URL('../supabase/migrations/008_user_sync_state_grants.sql', import.meta.url), 'utf8');
+  assert.ok(mig008.includes('grant select, insert, update on table public.user_sync_state to authenticated'));
+  assert.ok(mig008.includes('grant execute on function public.get_workspace_sync_digest() to authenticated, service_role'));
 });
