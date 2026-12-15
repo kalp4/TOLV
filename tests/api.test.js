@@ -346,14 +346,15 @@ test('api/shortcut does not resurrect deleted default categories when user has c
   );
 });
 
-test('api/shortcut uses SUPABASE_SERVICE_ROLE_KEY, rejects missing service key, and prevents numeric non-amount fallback', async () => {
+test('api/shortcut uses SUPABASE_SERVICE_ROLE_KEY (and SUPABASE_SECRET_KEY sb_secret_), rejects missing service key, and prevents numeric non-amount fallback', async () => {
   process.env.VITE_SUPABASE_URL = 'http://mock-test.supabase.local';
   process.env.VITE_SUPABASE_ANON_KEY = 'mock-anon-key';
   delete process.env.SUPABASE_SERVICE_ROLE_KEY;
+  delete process.env.SUPABASE_SECRET_KEY;
   process.env.SHORTCUT_RATE_LIMIT_MAX = '0';
   __resetShortcutCachesForTest();
 
-  // Must fail with 500 when SUPABASE_SERVICE_ROLE_KEY is missing even if anon key is set
+  // Must fail with 500 when SUPABASE_SERVICE_ROLE_KEY / SUPABASE_SECRET_KEY is missing even if anon key is set
   const rMissingKey = makeRes();
   await shortcutHandler(
     { method: 'POST', headers: { 'x-shortcut-token': 't1' }, query: {}, body: { amount: 50 }, readableEnded: true },
@@ -361,6 +362,20 @@ test('api/shortcut uses SUPABASE_SERVICE_ROLE_KEY, rejects missing service key, 
   );
   assert.equal(rMissingKey.statusCode, 500);
 
+  // Supports modern Supabase sb_secret_ key via SUPABASE_SECRET_KEY alias cleanly
+  process.env.SUPABASE_SECRET_KEY = '  sb_secret_mock_key_123  ';
+  __resetShortcutCachesForTest();
+  await withMockFetch(async (calls) => {
+    const rSecretAlias = makeRes();
+    await shortcutHandler(
+      { method: 'GET', headers: { 'x-shortcut-token': 't1' }, query: {}, readableEnded: true },
+      rSecretAlias
+    );
+    assert.equal(rSecretAlias.statusCode, 200);
+    assert.equal(calls.at(-1)?.headers?.apikey, 'sb_secret_mock_key_123');
+  });
+
+  delete process.env.SUPABASE_SECRET_KEY;
   process.env.SUPABASE_SERVICE_ROLE_KEY = 'mock-service-role-key';
   __resetShortcutCachesForTest();
 

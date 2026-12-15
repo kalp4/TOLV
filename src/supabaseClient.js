@@ -1,7 +1,10 @@
 import { createClient } from '@supabase/supabase-js';
 
 const rawUrl = typeof import.meta !== 'undefined' ? import.meta.env?.VITE_SUPABASE_URL : undefined;
-const rawAnonKey = typeof import.meta !== 'undefined' ? import.meta.env?.VITE_SUPABASE_ANON_KEY : undefined;
+const rawAnonKey =
+  typeof import.meta !== 'undefined'
+    ? import.meta.env?.VITE_SUPABASE_ANON_KEY || import.meta.env?.VITE_SUPABASE_PUBLISHABLE_KEY
+    : undefined;
 const supabaseUrl = typeof rawUrl === 'string' ? rawUrl.trim() : '';
 const supabaseAnonKey = typeof rawAnonKey === 'string' ? rawAnonKey.trim() : '';
 

@@ -183,7 +183,7 @@ Configure a Supabase project with the following tables and RPC functions (and ap
    VITE_SUPABASE_ANON_KEY=your-supabase-anon-key
    SUPABASE_SERVICE_ROLE_KEY=your-supabase-service-role-key
    ```
-   *Configure `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`, and `SUPABASE_SERVICE_ROLE_KEY` in your Vercel project settings. `SUPABASE_SERVICE_ROLE_KEY` is used exclusively server-side by `/api/shortcut` (never prefix it with `VITE_`). Optionally configure `CRON_SECRET` to lock down `/api/keepalive`, `ALLOW_LEGACY_GET_SHORTCUT=false` to disable state-mutating `GET` calls, and `UPSTASH_REDIS_REST_URL` / `UPSTASH_REDIS_REST_TOKEN` (or `KV_REST_API_URL` / `KV_REST_API_TOKEN`) for distributed rate limiting.*
+   *Configure `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY` (or `VITE_SUPABASE_PUBLISHABLE_KEY`), and `SUPABASE_SERVICE_ROLE_KEY` (accepts either a Supabase `sb_secret_...` key or legacy `service_role` key; `SUPABASE_SECRET_KEY` is also supported as an alias) in your Vercel project settings. Never prefix the server secret key with `VITE_`. Optionally configure `CRON_SECRET` to lock down `/api/keepalive`, `ALLOW_LEGACY_GET_SHORTCUT=false` to disable state-mutating `GET` calls, and `UPSTASH_REDIS_REST_URL` / `UPSTASH_REDIS_REST_TOKEN` (or `KV_REST_API_URL` / `KV_REST_API_TOKEN`) for distributed rate limiting.*
 
 3. Start the Vite development server:
    ```bash
