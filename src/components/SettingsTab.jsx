@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { ChevronRight, RotateCw, Volume2, VolumeX, X } from 'lucide-react';
 import { SHARED_ICLOUD_SHORTCUT_URL, getContrastInkColor } from '../constants';
+import { supabase } from '../supabaseClient';
 import { formatCurrencyAmount, getCurrencyMeta } from '../currencies';
 import { getCategoryAccentColor } from '../analytics';
 import { playQuickChip } from '../sounds';
@@ -98,11 +99,86 @@ export function SettingsTab(props = {}) {
   const [shortcutCheck, setShortcutCheck] = useState({ status: 'idle', message: '' });
   const homeCurrencyMeta = getCurrencyMeta(homeCurrency);
 
+  const formatShortcutErrorHint = (detail, status, diagnostics = null) => {
+    const rawDetail = String(detail || `HTTP ${status}`);
+    if (diagnostics?.alternateKeyWorks) {
+      return `Both SUPABASE_SERVICE_ROLE_KEY and SUPABASE_SECRET_KEY are set in Vercel. ${diagnostics.keySource} failed, while the other key works — delete ${diagnostics.keySource} in Vercel and redeploy.`;
+    }
+    if (diagnostics?.clientUrlWorksWithServerKey) {
+      return 'SUPABASE_URL in Vercel points to a different project than VITE_SUPABASE_URL. Remove SUPABASE_URL (or match VITE_SUPABASE_URL) and redeploy.';
+    }
+    if (diagnostics?.keyKind === 'sb_publishable') {
+      return `Vercel ${diagnostics.keySource} holds a publishable key (sb_publishable_...), not a secret key. Replace it with an sb_secret_... key and redeploy.`;
+    }
+    if (diagnostics?.keyKind === 'legacy_jwt' && diagnostics?.jwtRole === 'anon') {
+      return `Vercel ${diagnostics.keySource} holds the legacy anon key instead of a secret/service_role key. Replace it with sb_secret_... and redeploy.`;
+    }
+    if (diagnostics?.keyKind === 'masked_or_truncated') {
+      return `Vercel ${diagnostics.keySource} contains masked or ellipsis characters (• or ...). Copy the full key via Reveal/Copy in Supabase API Keys and redeploy.`;
+    }
+    if (/missing supabase environment configuration/i.test(rawDetail)) {
+      return 'Add SUPABASE_SERVICE_ROLE_KEY (or SUPABASE_SECRET_KEY) in Vercel Environment Variables and redeploy.';
+    }
+    if (/invalid api key/i.test(rawDetail)) {
+      if (diagnostics) {
+        const mismatchNote =
+          diagnostics.urlMatchesClientUrl === false
+            ? '; WARNING: SUPABASE_URL differs from VITE_SUPABASE_URL'
+            : '';
+        return `Supabase rejected Vercel's ${diagnostics.keySource} (${diagnostics.keyKind}, ${diagnostics.keyLength} chars${mismatchNote}). Copy an Active sb_secret_... key from this Supabase project into ${diagnostics.keySource} (Production) and redeploy.`;
+      }
+      return 'Supabase rejected the server key ("Invalid API key"). Re-copy the exact sb_secret_... key from the same Supabase project into Vercel and redeploy.';
+    }
+    if (status === 401) {
+      return 'Token not matched on server — tap Regenerate Token below and re-copy your Personal URL.';
+    }
+    return `HTTP ${status}: ${rawDetail.slice(0, 140)}`;
+  };
+
   const handleTestShortcutUrl = async () => {
     if (!personalShortcutUrl) return;
     playQuickChip();
     setShortcutCheck({ status: 'testing', message: 'Testing endpoint…' });
     try {
+      let accessToken = session?.access_token || '';
+      try {
+        if (supabase?.auth?.getSession) {
+          const { data } = await supabase.auth.getSession();
+          if (data?.session?.access_token) {
+            accessToken = data.session.access_token;
+          }
+        }
+      } catch {}
+
+      if (accessToken) {
+        const diagUrl = new URL(personalShortcutUrl, window.location.origin);
+        diagUrl.searchParams.set('diagnose', '1');
+        const diagResponse = await fetch(diagUrl.toString(), {
+          method: 'GET',
+          cache: 'no-store',
+          headers: { Authorization: `Bearer ${accessToken}` }
+        });
+        const diagParsed = await diagResponse.json().catch(() => null);
+        if (diagParsed && diagParsed.diagnostics) {
+          if (diagParsed.ok) {
+            setShortcutCheck({
+              status: 'ok',
+              message: `Connected · ${diagParsed.walletCount ?? 0} wallets · ${diagParsed.categoryCount ?? 0} categories ready`
+            });
+            return;
+          }
+          setShortcutCheck({
+            status: 'error',
+            message: formatShortcutErrorHint(
+              diagParsed.error,
+              diagParsed.status || diagResponse.status,
+              diagParsed.diagnostics
+            )
+          });
+          return;
+        }
+      }
+
       const response = await fetch(personalShortcutUrl, { method: 'GET', cache: 'no-store' });
       const rawText = await response.text();
       let parsed = null;
@@ -117,14 +193,10 @@ export function SettingsTab(props = {}) {
         return;
       }
       const detail = parsed?.error || rawText || `HTTP ${response.status}`;
-      const hint = /missing supabase environment configuration/i.test(detail)
-        ? 'Add SUPABASE_SERVICE_ROLE_KEY (or SUPABASE_SECRET_KEY) in Vercel Environment Variables and redeploy.'
-        : /invalid api key/i.test(detail)
-        ? 'Supabase rejected the server key ("Invalid API key"). Re-copy the exact sb_secret_... key from the same Supabase project into Vercel and redeploy.'
-        : response.status === 401
-        ? 'Token not matched on server — tap Regenerate Token below and re-copy your Personal URL.'
-        : `HTTP ${response.status}: ${String(detail).slice(0, 120)}`;
-      setShortcutCheck({ status: 'error', message: hint });
+      setShortcutCheck({
+        status: 'error',
+        message: formatShortcutErrorHint(detail, response.status, null)
+      });
     } catch (err) {
       setShortcutCheck({ status: 'error', message: err?.message || 'Unable to reach /api/shortcut' });
     }
@@ -335,7 +407,7 @@ export function SettingsTab(props = {}) {
                 >
                   Copy Personal URL &amp; Install Shortcut
                 </a>
-                <div className="flex items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
                   <button
                     type="button"
                     disabled={shortcutCheck.status === 'testing'}
@@ -347,12 +419,12 @@ export function SettingsTab(props = {}) {
                   {shortcutCheck.status !== 'idle' && (
                     <span
                       role="status"
-                      className={`text-[11px] font-semibold leading-snug text-right min-w-0 break-words ${
+                      className={`text-[11px] font-semibold leading-snug min-w-0 break-words ${
                         shortcutCheck.status === 'ok'
-                          ? theme.incomeText
+                          ? `${theme.incomeText} text-right`
                           : shortcutCheck.status === 'error'
-                          ? theme.expenseText
-                          : theme.textMuted
+                          ? `${theme.expenseText} text-left w-full`
+                          : `${theme.textMuted} text-right`
                       }`}
                     >
                       {shortcutCheck.message}

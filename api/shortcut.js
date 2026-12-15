@@ -56,41 +56,303 @@ let cachedDistributedConfig = '';
 
 function sanitizeEnvValue(raw) {
   return String(raw || '')
-    .trim()
-    .replace(/^(['"])(.*)\1$/, '$2')
-    .trim();
+    .replace(/[\s\u200B-\u200D\uFEFF]+/g, '')
+    .replace(/^(['"`])([\s\S]*)\1$/, '$2')
+    .replace(/[\s\u200B-\u200D\uFEFF]+/g, '');
+}
+
+function decodeJwtClaims(token) {
+  try {
+    const parts = String(token || '').split('.');
+    if (parts.length !== 3) return null;
+    const b64 = parts[1].replace(/-/g, '+').replace(/_/g, '/');
+    const padded = b64 + '='.repeat((4 - (b64.length % 4)) % 4);
+    const decoded = JSON.parse(Buffer.from(padded, 'base64').toString('utf8'));
+    return decoded && typeof decoded === 'object' ? decoded : null;
+  } catch {
+    return null;
+  }
+}
+
+function extractSupabaseProjectRef(rawUrl) {
+  try {
+    const host = new URL(rawUrl).hostname.toLowerCase();
+    const match = host.match(/^([a-z0-9-]+)\.supabase\.co$/i);
+    return match ? match[1] : null;
+  } catch {
+    return null;
+  }
+}
+
+function classifySupabaseKey(key, supabaseUrl = '') {
+  const value = String(key || '');
+  if (!value) {
+    return { kind: 'missing', role: null, ref: null, length: 0, error: null };
+  }
+  if (/[•…*]|\.\.\./.test(value)) {
+    return {
+      kind: 'masked_or_truncated',
+      role: null,
+      ref: null,
+      length: value.length,
+      error: '⚠️ Configured server key appears masked or truncated — copy the full secret key from Supabase API Keys'
+    };
+  }
+  if (value.startsWith('sb_publishable_')) {
+    return {
+      kind: 'sb_publishable',
+      role: 'anon',
+      ref: null,
+      length: value.length,
+      error: '⚠️ Configured server key is a publishable key (sb_publishable_); set an sb_secret_ key in Vercel instead'
+    };
+  }
+  if (value.startsWith('sb_secret_')) {
+    return {
+      kind: 'sb_secret',
+      role: 'service_role',
+      ref: null,
+      length: value.length,
+      error: null
+    };
+  }
+  const claims = value.startsWith('eyJ') ? decodeJwtClaims(value) : null;
+  if (claims) {
+    const role = typeof claims.role === 'string' ? claims.role : null;
+    const ref = typeof claims.ref === 'string' ? claims.ref : null;
+    const hostRef = extractSupabaseProjectRef(supabaseUrl);
+    if (role === 'anon') {
+      return {
+        kind: 'legacy_jwt',
+        role,
+        ref,
+        length: value.length,
+        error: '⚠️ Configured server key is a legacy anon JWT; use an sb_secret_ key or legacy service_role JWT'
+      };
+    }
+    if (ref && hostRef && ref !== hostRef) {
+      return {
+        kind: 'legacy_jwt',
+        role,
+        ref,
+        length: value.length,
+        error: '⚠️ Configured server JWT belongs to a different Supabase project than the configured URL'
+      };
+    }
+    return { kind: 'legacy_jwt', role, ref, length: value.length, error: null };
+  }
+  return {
+    kind: 'unknown',
+    role: null,
+    ref: null,
+    length: value.length,
+    error: null
+  };
+}
+
+function resolveSupabaseServerConfig(env = process.env) {
+  const rawSupabaseUrl = sanitizeEnvValue(env.SUPABASE_URL);
+  const rawViteUrl = sanitizeEnvValue(env.VITE_SUPABASE_URL);
+  const supabaseUrl = rawSupabaseUrl || rawViteUrl;
+  const urlSource = rawSupabaseUrl ? 'SUPABASE_URL' : rawViteUrl ? 'VITE_SUPABASE_URL' : 'none';
+
+  const serviceRoleKey = sanitizeEnvValue(env.SUPABASE_SERVICE_ROLE_KEY);
+  const secretKey = sanitizeEnvValue(env.SUPABASE_SECRET_KEY);
+
+  let supabaseKey = serviceRoleKey || secretKey;
+  let keySource = serviceRoleKey ? 'SUPABASE_SERVICE_ROLE_KEY' : secretKey ? 'SUPABASE_SECRET_KEY' : 'none';
+
+  const primaryMeta = classifySupabaseKey(serviceRoleKey, supabaseUrl);
+  const secondaryMeta = classifySupabaseKey(secretKey, supabaseUrl);
+  // If both env vars are set and SUPABASE_SERVICE_ROLE_KEY holds a non-secret/invalid value
+  // while SUPABASE_SECRET_KEY is syntactically valid, prefer SUPABASE_SECRET_KEY.
+  if (serviceRoleKey && secretKey && primaryMeta.error && !secondaryMeta.error) {
+    console.warn('[shortcut] Active SUPABASE_SERVICE_ROLE_KEY appears invalid for server use; falling back to SUPABASE_SECRET_KEY');
+    supabaseKey = secretKey;
+    keySource = 'SUPABASE_SECRET_KEY';
+  }
+
+  let urlMatchesClientUrl = true;
+  try {
+    if (rawSupabaseUrl && rawViteUrl) {
+      urlMatchesClientUrl =
+        new URL(rawSupabaseUrl).hostname.toLowerCase() === new URL(rawViteUrl).hostname.toLowerCase();
+    }
+  } catch {
+    urlMatchesClientUrl = rawSupabaseUrl === rawViteUrl;
+  }
+
+  return {
+    supabaseUrl,
+    supabaseKey,
+    urlSource,
+    keySource,
+    bothUrlVarsSet: Boolean(rawSupabaseUrl && rawViteUrl),
+    urlMatchesClientUrl,
+    bothKeyVarsSet: Boolean(serviceRoleKey && secretKey),
+    alternateKey: keySource === 'SUPABASE_SERVICE_ROLE_KEY' ? secretKey : serviceRoleKey,
+    alternateUrl: rawViteUrl && !urlMatchesClientUrl ? rawViteUrl : '',
+    keyMeta: classifySupabaseKey(supabaseKey, supabaseUrl),
+    clientSupabaseUrl: rawViteUrl || rawSupabaseUrl,
+    clientAnonKey: sanitizeEnvValue(env.VITE_SUPABASE_ANON_KEY || env.VITE_SUPABASE_PUBLISHABLE_KEY)
+  };
+}
+
+function buildSupabaseClient(supabaseUrl, supabaseKey) {
+  const isOpaqueApiKey =
+    supabaseKey.startsWith('sb_secret_') || supabaseKey.startsWith('sb_publishable_');
+  return createClient(supabaseUrl, supabaseKey, {
+    auth: {
+      persistSession: false,
+      autoRefreshToken: false,
+      detectSessionInUrl: false
+    },
+    ...(isOpaqueApiKey
+      ? {
+          global: {
+            fetch: (input, init = {}) => {
+              const headers = new Headers(input instanceof Request ? input.headers : undefined);
+              if (init?.headers) {
+                new Headers(init.headers).forEach((value, key) => headers.set(key, value));
+              }
+              if (!headers.has('apikey')) headers.set('apikey', supabaseKey);
+              // Opaque sb_secret_/sb_publishable_ keys are not JWTs and must only travel in `apikey`.
+              if (headers.get('authorization') === `Bearer ${supabaseKey}`) {
+                headers.delete('authorization');
+              }
+              return fetch(input, { ...init, headers });
+            }
+          }
+        }
+      : {})
+  });
 }
 
 function getSupabaseClient(supabaseUrl, supabaseKey) {
   const configKey = `${supabaseUrl}::${supabaseKey}`;
   if (!cachedSupabase || cachedSupabaseConfig !== configKey) {
-    const isOpaqueApiKey =
-      supabaseKey.startsWith('sb_secret_') || supabaseKey.startsWith('sb_publishable_');
-    cachedSupabase = createClient(supabaseUrl, supabaseKey, {
-      auth: {
-        persistSession: false,
-        autoRefreshToken: false,
-        detectSessionInUrl: false
-      },
-      ...(isOpaqueApiKey
-        ? {
-            global: {
-              fetch: (input, init = {}) => {
-                const headers = new Headers(init?.headers || {});
-                if (!headers.has('apikey')) headers.set('apikey', supabaseKey);
-                // Opaque sb_secret_/sb_publishable_ keys are not JWTs and must only travel in `apikey`.
-                if (headers.get('authorization') === `Bearer ${supabaseKey}`) {
-                  headers.delete('authorization');
-                }
-                return fetch(input, { ...init, headers });
-              }
-            }
-          }
-        : {})
-    });
+    cachedSupabase = buildSupabaseClient(supabaseUrl, supabaseKey);
     cachedSupabaseConfig = configKey;
   }
   return cachedSupabase;
+}
+
+async function verifyAuthenticatedSession(authUrl, anonKey, authHeader) {
+  const rawAuth = String(unwrapSingleElement(authHeader) || '').trim();
+  const match = rawAuth.match(/^Bearer\s+(\S+)$/i);
+  if (!match) return { ok: false, status: 401, error: 'Unauthorized' };
+  const userJwt = match[1];
+  if (!authUrl || !anonKey) {
+    return { ok: false, status: 500, error: 'Missing Supabase client auth configuration for diagnostics' };
+  }
+  try {
+    const authRes = await fetch(`${authUrl.replace(/\/$/, '')}/auth/v1/user`, {
+      method: 'GET',
+      headers: {
+        apikey: anonKey,
+        Authorization: `Bearer ${userJwt}`
+      }
+    });
+    if (!authRes.ok) return { ok: false, status: 401, error: 'Unauthorized' };
+    const user = await authRes.json().catch(() => null);
+    if (!user || typeof user.id !== 'string' || !user.id) {
+      return { ok: false, status: 401, error: 'Unauthorized' };
+    }
+    return { ok: true, userId: user.id };
+  } catch {
+    return { ok: false, status: 401, error: 'Unauthorized' };
+  }
+}
+
+async function probeShortcutMetaRpc(url, key, token) {
+  if (!url || !key) return { status: 500, error: 'Missing configuration' };
+  const keyCheck = classifySupabaseKey(key, url);
+  if (keyCheck.error) return { status: 500, error: keyCheck.error };
+  const client = buildSupabaseClient(url, key);
+  return fetchShortcutMetadata(client, token, { useCache: false });
+}
+
+async function handleDiagnosticRequest(req, res, config) {
+  setSecurityHeaders(res, 'application/json; charset=utf-8');
+  const authResult = await verifyAuthenticatedSession(
+    config.clientSupabaseUrl,
+    config.clientAnonKey,
+    req.headers?.authorization
+  );
+  if (!authResult.ok) {
+    return res.status(authResult.status).json({ ok: false, error: authResult.error });
+  }
+
+  const cleanToken = String(unwrapSingleElement(req.query?.token) || '').trim();
+  if (!cleanToken) {
+    return res.status(400).json({ ok: false, error: 'Missing Shortcut API Token' });
+  }
+
+  const diagnostics = {
+    urlSource: config.urlSource,
+    urlMatchesClientUrl: config.urlMatchesClientUrl,
+    keySource: config.keySource,
+    bothKeyVarsSet: config.bothKeyVarsSet,
+    keyKind: config.keyMeta.kind,
+    jwtRole: config.keyMeta.role,
+    keyLength: config.keyMeta.length,
+    alternateKeyWorks: false,
+    clientUrlWorksWithServerKey: false
+  };
+
+  if (!config.supabaseUrl || !config.supabaseKey) {
+    return res.status(500).json({
+      ok: false,
+      status: 500,
+      error: 'Missing Supabase environment configuration',
+      diagnostics
+    });
+  }
+
+  if (config.keyMeta.error) {
+    return res.status(500).json({
+      ok: false,
+      status: 500,
+      error: config.keyMeta.error,
+      diagnostics
+    });
+  }
+
+  const primary = await fetchShortcutMetadata(
+    getSupabaseClient(config.supabaseUrl, config.supabaseKey),
+    cleanToken,
+    { useCache: false }
+  );
+
+  if (!primary.error) {
+    const types = Array.isArray(primary.raw?.types) && primary.raw.types.length > 0
+      ? primary.raw.types
+      : ['Expense', 'Income'];
+    return res.status(200).json({
+      ok: true,
+      status: 200,
+      types,
+      walletCount: Array.isArray(primary.accounts) ? primary.accounts.length : 0,
+      categoryCount: Array.isArray(primary.categories) ? primary.categories.length : 0,
+      diagnostics
+    });
+  }
+
+  if (config.alternateKey) {
+    const altKeyRes = await probeShortcutMetaRpc(config.supabaseUrl, config.alternateKey, cleanToken);
+    diagnostics.alternateKeyWorks = !altKeyRes.error;
+  }
+  if (config.alternateUrl) {
+    const altUrlRes = await probeShortcutMetaRpc(config.alternateUrl, config.supabaseKey, cleanToken);
+    diagnostics.clientUrlWorksWithServerKey = !altUrlRes.error;
+  }
+
+  return res.status(primary.status).json({
+    ok: false,
+    status: primary.status,
+    error: primary.error,
+    diagnostics
+  });
 }
 
 function getRateLimitMax() {
@@ -795,16 +1057,6 @@ export default async function handler(req, res) {
     return res.status(405).json({ error: 'Method Not Allowed' });
   }
 
-  const supabaseUrl = sanitizeEnvValue(process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL);
-  const supabaseKey = sanitizeEnvValue(
-    process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_SECRET_KEY
-  );
-
-  if (!supabaseUrl || !supabaseKey) {
-    setSecurityHeaders(res);
-    return res.status(500).send('⚠️ Missing Supabase environment configuration');
-  }
-
   // Enforce IP-based rate limit prior to body parsing or any Supabase call to prevent invalid-token spraying.
   const clientIp = getClientIp(req);
   const ipRate = await checkRateLimit(`ip:${clientIp}`, getIpRateLimitMax());
@@ -812,6 +1064,22 @@ export default async function handler(req, res) {
     setSecurityHeaders(res);
     res.setHeader('Retry-After', String(ipRate.retryAfterSec));
     return res.status(429).send('⚠️ Too many requests. Please slow down.');
+  }
+
+  const config = resolveSupabaseServerConfig(process.env);
+  if (req.method === 'GET' && unwrapSingleElement(req.query?.diagnose) === '1') {
+    return handleDiagnosticRequest(req, res, config);
+  }
+
+  const { supabaseUrl, supabaseKey } = config;
+  if (!supabaseUrl || !supabaseKey) {
+    setSecurityHeaders(res);
+    return res.status(500).send('⚠️ Missing Supabase environment configuration');
+  }
+  if (config.keyMeta.error) {
+    console.error('[shortcut] Invalid server key configuration:', config.keyMeta.kind);
+    setSecurityHeaders(res);
+    return res.status(500).send(config.keyMeta.error);
   }
 
   let rawBody;

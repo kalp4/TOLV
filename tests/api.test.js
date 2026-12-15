@@ -618,3 +618,193 @@ test('api/shortcut returns proper 401/400/500 statuses, formats multi-currency b
     }
   );
 });
+
+test('api/shortcut rejects sb_publishable, masked, and anon JWT server keys and strips hidden whitespace', async () => {
+  const savedEnv = { ...process.env };
+  try {
+    process.env.VITE_SUPABASE_URL = 'http://mock-test.supabase.local';
+    process.env.VITE_SUPABASE_ANON_KEY = 'mock-anon-key';
+    delete process.env.SUPABASE_URL;
+    delete process.env.SUPABASE_SECRET_KEY;
+    process.env.SHORTCUT_RATE_LIMIT_MAX = '0';
+
+    // 1. Rejects sb_publishable_ key before hitting Supabase
+    process.env.SUPABASE_SERVICE_ROLE_KEY = 'sb_publishable_wrong_key';
+    __resetShortcutCachesForTest();
+    await withMockFetch(async (calls) => {
+      const rPub = makeRes();
+      await shortcutHandler({ method: 'GET', headers: {}, query: { token: 't1' }, readableEnded: true }, rPub);
+      assert.equal(rPub.statusCode, 500);
+      assert.match(String(rPub.body), /publishable key/i);
+      assert.equal(calls.length, 0);
+    });
+
+    // 2. Rejects masked/truncated key
+    process.env.SUPABASE_SERVICE_ROLE_KEY = 'sb_secret_••••1234';
+    __resetShortcutCachesForTest();
+    await withMockFetch(async (calls) => {
+      const rMask = makeRes();
+      await shortcutHandler({ method: 'GET', headers: {}, query: { token: 't1' }, readableEnded: true }, rMask);
+      assert.equal(rMask.statusCode, 500);
+      assert.match(String(rMask.body), /masked or truncated/i);
+      assert.equal(calls.length, 0);
+    });
+
+    // 3. Rejects legacy anon JWT
+    const headerSeg = Buffer.from(JSON.stringify({ alg: 'HS256', typ: 'JWT' })).toString('base64url');
+    const anonPayload = Buffer.from(JSON.stringify({ role: 'anon', ref: 'mock' })).toString('base64url');
+    process.env.SUPABASE_SERVICE_ROLE_KEY = `${headerSeg}.${anonPayload}.sig`;
+    __resetShortcutCachesForTest();
+    await withMockFetch(async (calls) => {
+      const rAnon = makeRes();
+      await shortcutHandler({ method: 'GET', headers: {}, query: { token: 't1' }, readableEnded: true }, rAnon);
+      assert.equal(rAnon.statusCode, 500);
+      assert.match(String(rAnon.body), /legacy anon jwt/i);
+      assert.equal(calls.length, 0);
+    });
+
+    // 4. Strips zero-width chars, quotes, and stray newlines + falls back cleanly when SERVICE_ROLE holds publishable key
+    process.env.SUPABASE_SERVICE_ROLE_KEY = 'sb_publishable_stale_var';
+    process.env.SUPABASE_SECRET_KEY = '"\u200Bsb_secret_clean\n_key\uFEFF"';
+    __resetShortcutCachesForTest();
+    await withMockFetch(async (calls) => {
+      const rOk = makeRes();
+      await shortcutHandler({ method: 'GET', headers: {}, query: { token: 't1' }, readableEnded: true }, rOk);
+      assert.equal(rOk.statusCode, 200);
+      assert.equal(calls.at(-1).headers.apikey, 'sb_secret_clean_key');
+      assert.equal(calls.at(-1).headers.authorization, undefined);
+    });
+  } finally {
+    process.env = savedEnv;
+    __resetShortcutCachesForTest();
+  }
+});
+
+test('api/shortcut ?diagnose=1 requires valid user JWT and reports non-secret Vercel config mismatches', async () => {
+  const savedEnv = { ...process.env };
+  const originalFetch = globalThis.fetch;
+  try {
+    process.env.VITE_SUPABASE_URL = 'http://mock-test.supabase.local';
+    process.env.VITE_SUPABASE_ANON_KEY = 'sb_publishable_client_key';
+    process.env.SUPABASE_URL = 'http://other-project.supabase.local';
+    process.env.SUPABASE_SERVICE_ROLE_KEY = 'sb_secret_bad_primary';
+    process.env.SUPABASE_SECRET_KEY = 'sb_secret_working_alt';
+    process.env.SHORTCUT_RATE_LIMIT_MAX = '0';
+    __resetShortcutCachesForTest();
+
+    globalThis.fetch = async (input, init = {}) => {
+      const url = typeof input === 'string' ? input : input?.url || '';
+      const headers =
+        init?.headers instanceof Headers
+          ? Object.fromEntries(init.headers.entries())
+          : (init?.headers || {});
+      const apikey = headers.apikey || headers.Apikey;
+
+      if (url === 'http://mock-test.supabase.local/auth/v1/user') {
+        if (headers.authorization === 'Bearer valid-user-jwt' || headers.Authorization === 'Bearer valid-user-jwt') {
+          return new Response(JSON.stringify({ id: 'user-uuid-123' }), {
+            status: 200,
+            headers: { 'Content-Type': 'application/json' }
+          });
+        }
+        return new Response(JSON.stringify({ error: 'Invalid JWT' }), {
+          status: 401,
+          headers: { 'Content-Type': 'application/json' }
+        });
+      }
+
+      if (url.endsWith('/rpc/shortcut_get_meta')) {
+        if (url.startsWith('http://other-project.supabase.local') && apikey === 'sb_secret_bad_primary') {
+          return new Response(JSON.stringify({ message: 'Invalid API key' }), {
+            status: 401,
+            headers: { 'Content-Type': 'application/json' }
+          });
+        }
+        if (apikey === 'sb_secret_working_alt') {
+          return new Response(
+            JSON.stringify({ wallets: ['UPI', 'Cash'], categories: ['Food & Drinks'] }),
+            { status: 200, headers: { 'Content-Type': 'application/json' } }
+          );
+        }
+        if (url.startsWith('http://mock-test.supabase.local') && apikey === 'sb_secret_bad_primary') {
+          return new Response(JSON.stringify({ message: 'Invalid API key' }), {
+            status: 401,
+            headers: { 'Content-Type': 'application/json' }
+          });
+        }
+      }
+      return new Response('{}', { status: 404 });
+    };
+
+    // 1. Rejects unauthenticated diagnostics call with no metadata leak
+    const rNoAuth = makeRes();
+    await shortcutHandler(
+      { method: 'GET', headers: {}, query: { diagnose: '1', token: 't1' }, readableEnded: true },
+      rNoAuth
+    );
+    assert.equal(rNoAuth.statusCode, 401);
+    assert.equal(rNoAuth.body.diagnostics, undefined);
+
+    // 2. Rejects bad JWT
+    const rBadJwt = makeRes();
+    await shortcutHandler(
+      {
+        method: 'GET',
+        headers: { authorization: 'Bearer wrong-jwt' },
+        query: { diagnose: '1', token: 't1' },
+        readableEnded: true
+      },
+      rBadJwt
+    );
+    assert.equal(rBadJwt.statusCode, 401);
+    assert.equal(rBadJwt.body.diagnostics, undefined);
+
+    // 3. Authenticated call reports exact alternate-key & mismatch diagnostics with zero secret values
+    const rDiag = makeRes();
+    await shortcutHandler(
+      {
+        method: 'GET',
+        headers: { authorization: 'Bearer valid-user-jwt' },
+        query: { diagnose: '1', token: 't1' },
+        readableEnded: true
+      },
+      rDiag
+    );
+    assert.equal(rDiag.statusCode, 500);
+    assert.equal(rDiag.body.ok, false);
+    assert.equal(rDiag.body.diagnostics.urlSource, 'SUPABASE_URL');
+    assert.equal(rDiag.body.diagnostics.urlMatchesClientUrl, false);
+    assert.equal(rDiag.body.diagnostics.keySource, 'SUPABASE_SERVICE_ROLE_KEY');
+    assert.equal(rDiag.body.diagnostics.bothKeyVarsSet, true);
+    assert.equal(rDiag.body.diagnostics.keyKind, 'sb_secret');
+    assert.equal(rDiag.body.diagnostics.alternateKeyWorks, true);
+    assert.equal(rDiag.body.diagnostics.clientUrlWorksWithServerKey, false);
+    assert.equal(JSON.stringify(rDiag.body).includes('sb_secret_bad_primary'), false);
+    assert.equal(JSON.stringify(rDiag.body).includes('sb_secret_working_alt'), false);
+
+    // 4. Healthy configuration returns ok: true + wallet/category counts
+    delete process.env.SUPABASE_URL;
+    delete process.env.SUPABASE_SERVICE_ROLE_KEY;
+    __resetShortcutCachesForTest();
+    const rHealthy = makeRes();
+    await shortcutHandler(
+      {
+        method: 'GET',
+        headers: { authorization: 'Bearer valid-user-jwt' },
+        query: { diagnose: '1', token: 't1' },
+        readableEnded: true
+      },
+      rHealthy
+    );
+    assert.equal(rHealthy.statusCode, 200);
+    assert.equal(rHealthy.body.ok, true);
+    assert.equal(rHealthy.body.walletCount, 2);
+    assert.equal(rHealthy.body.categoryCount, 1);
+    assert.equal(rHealthy.body.diagnostics.keySource, 'SUPABASE_SECRET_KEY');
+    assert.equal(rHealthy.body.diagnostics.urlMatchesClientUrl, true);
+  } finally {
+    globalThis.fetch = originalFetch;
+    process.env = savedEnv;
+    __resetShortcutCachesForTest();
+  }
+});
