@@ -150,25 +150,33 @@ as $$
   );
 $$;
 
--- Unrelated audit/updated_at/sync triggers never skip balance updates.
+-- Unrelated audit/updated_at/sync triggers never skip balance updates, while any trigger
+-- on public.transactions that actually references wallets is detected reliably regardless of name.
 create or replace function public._velo_has_legacy_balance_trigger()
 returns boolean
 language sql
+security definer
+set search_path to 'public', 'pg_catalog', 'pg_temp'
 stable
 as $$
   select exists (
     select 1
       from pg_trigger t
+      join pg_proc p on p.oid = t.tgfoid
      where t.tgrelid = 'public.transactions'::regclass
        and not t.tgisinternal
        and t.tgenabled <> 'D'
-       and t.tgname in (
-         'trg_update_wallet_balance',
-         'update_wallet_balance',
-         'sync_wallet_balance',
-         'transactions_balance_trigger',
-         'wallet_balance_trigger',
-         'on_transaction_balance_change'
+       and t.tgname <> 'trg_velo_transactions_sync_state'
+       and (
+         t.tgname in (
+           'trg_update_wallet_balance',
+           'update_wallet_balance',
+           'sync_wallet_balance',
+           'transactions_balance_trigger',
+           'wallet_balance_trigger',
+           'on_transaction_balance_change'
+         )
+         or p.prosrc ~* '\mwallets\M'
        )
   );
 $$;

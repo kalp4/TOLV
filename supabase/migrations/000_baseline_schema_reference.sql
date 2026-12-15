@@ -2,8 +2,8 @@
 -- Purpose: Reproducible schema, RLS, and baseline RPC reference for fresh Supabase projects.
 -- Safe on existing databases: tables/policies use IF NOT EXISTS and existing RPCs are preserved (avoids SQL 42P13 return-type conflicts).
 -- Recommended migration run order:
---   Fresh DB:    000 -> 001 -> 002 -> 003 -> 004 -> 005 -> 006 -> 007 -> 008
---   Existing DB: 007 -> 008 (or 000 -> 008 safely)
+--   Fresh DB:    000 -> 001 -> 002 -> 003 -> 004 -> 005 -> 006 -> 007 -> 008 -> 009
+--   Existing DB: 007 -> 008 -> 009 (or 000 -> 009 safely)
 
 create extension if not exists pgcrypto;
 
