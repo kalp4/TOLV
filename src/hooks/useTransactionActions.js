@@ -84,6 +84,7 @@ export function useTransactionActions({
   setCategories,
   transactions,
   setTransactions,
+  settings,
   setSettings,
   homeCurrency,
   setWalletCurrencies,
@@ -1824,21 +1825,41 @@ export function useTransactionActions({
     [showToast]
   );
 
-  const shortcutEndpointUrl =
-    typeof window !== 'undefined' ? `${window.location.origin}/api/shortcut` : '/api/shortcut';
+  const origin = typeof window !== 'undefined' ? window.location.origin : '';
+  const shortcutEndpointUrl = origin ? `${origin}/api/shortcut` : '/api/shortcut';
+  const personalShortcutUrl =
+    settings?.shortcut_token && origin
+      ? `${origin}/api/shortcut?token=${encodeURIComponent(settings.shortcut_token)}`
+      : '';
 
-  const installAppleShortcut = useCallback(async () => {
-    try {
-      await navigator.clipboard.writeText(shortcutEndpointUrl);
-      playCopy();
-      showToast('Endpoint copied · Opening Shortcuts');
-    } catch {
-      showToast('Opening Shortcuts · Copy URL above if needed');
-    }
-    setTimeout(() => {
-      window.location.href = SHARED_ICLOUD_SHORTCUT_URL;
-    }, 450);
-  }, [shortcutEndpointUrl, showToast]);
+  const installAppleShortcut = useCallback(
+    ({ navigate = true } = {}) => {
+      const targetCopyUrl = personalShortcutUrl || shortcutEndpointUrl;
+      if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+        navigator.clipboard
+          .writeText(targetCopyUrl)
+          .then(() => {
+            playCopy();
+            showToast(
+              personalShortcutUrl
+                ? 'Personal URL copied · Opening Shortcuts'
+                : 'Endpoint copied · Opening Shortcuts'
+            );
+          })
+          .catch(() => {
+            showToast('Opening Shortcuts · Copy URL above if needed');
+          });
+      } else {
+        showToast('Opening Shortcuts · Copy URL above if needed');
+      }
+      if (navigate && typeof window !== 'undefined') {
+        setTimeout(() => {
+          window.location.href = SHARED_ICLOUD_SHORTCUT_URL;
+        }, 150);
+      }
+    },
+    [personalShortcutUrl, shortcutEndpointUrl, showToast]
+  );
 
   const handleSignOut = useCallback(async () => {
     const currentOutbox = readUserOutbox(userId);
@@ -1972,6 +1993,7 @@ export function useTransactionActions({
     formattedDisplayAmount,
     amountFontSizeClass,
     shortcutEndpointUrl,
+    personalShortcutUrl,
     // Handlers
     handleDigitPress,
     handleQuickAddAmount,

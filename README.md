@@ -204,7 +204,7 @@ Configure a Supabase project with the following tables and RPC functions (and ap
 ## iOS Shortcut Configuration
 
 1. Sign in to Tolv and open **Settings → Shortcut Setup**.
-2. Tap **Copy Personal URL & Install Shortcut** (or open the [shared iCloud Shortcut template](https://www.icloud.com/shortcuts/dbde4b0b294c4fbca2ba72264897c13a)).
+2. Tap **Copy Personal URL & Install Shortcut** (or open the [shared iCloud Shortcut template](https://www.icloud.com/shortcuts/d6b44f6847754d37a5b9599c086b5044)).
 3. Paste your personal URL when prompted and tap **Add Shortcut**.
 4. Trigger **Tolv** any way you prefer on iOS — assign it to the **Action Button**, **Control Center**, **Lock Screen**, **Home Screen**, or run it via **Siri**.
 

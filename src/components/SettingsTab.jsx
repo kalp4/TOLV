@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { ChevronRight, RotateCw, Volume2, VolumeX, X } from 'lucide-react';
-import { getContrastInkColor } from '../constants';
+import { SHARED_ICLOUD_SHORTCUT_URL, getContrastInkColor } from '../constants';
 import { formatCurrencyAmount, getCurrencyMeta } from '../currencies';
 import { getCategoryAccentColor } from '../analytics';
 import { playQuickChip } from '../sounds';
@@ -68,6 +68,12 @@ export function SettingsTab(props = {}) {
   const copiedField = props.copiedField ?? wsState.copiedField;
   const onInstallShortcut = props.onInstallShortcut ?? wsActions.installAppleShortcut;
   const settings = props.settings ?? wsState.settings;
+  const personalShortcutUrl =
+    props.personalShortcutUrl ??
+    wsState?.personalShortcutUrl ??
+    (settings?.shortcut_token && shortcutEndpointUrl
+      ? `${shortcutEndpointUrl.split('?')[0]}?token=${encodeURIComponent(settings.shortcut_token)}`
+      : '');
   const onRegenerateToken = props.onRegenerateToken ?? wsActions.regenerateShortcutToken;
   const isRotatingToken = props.isRotatingToken ?? wsState?.isRotatingToken ?? false;
   const categories = props.categories ?? wsState.categories;
@@ -263,13 +269,79 @@ export function SettingsTab(props = {}) {
 
             <div className="space-y-1">
               <label className={`text-[11px] font-display font-bold uppercase ${theme.textMuted}`}>
-                Webhook Endpoint URL (POST)
+                Personal Shortcut URL
               </label>
               <div className="flex items-center gap-1.5">
                 <input
                   type="text"
                   readOnly
                   aria-label="Personal Shortcut URL"
+                  placeholder="Preparing token…"
+                  value={personalShortcutUrl}
+                  className={`flex-1 min-w-0 rounded-2xl px-3.5 py-2 text-xs leading-snug font-mono ${theme.input}`}
+                />
+                <button
+                  type="button"
+                  disabled={!personalShortcutUrl}
+                  onClick={() => copyToClipboard(personalShortcutUrl, 'personalUrl')}
+                  className={`px-3.5 py-2 rounded-full text-xs font-display font-bold shrink-0 tactile-press ${theme.pillIdle}`}
+                >
+                  {copiedField === 'personalUrl' ? 'Copied!' : 'Copy'}
+                </button>
+              </div>
+            </div>
+
+            {personalShortcutUrl ? (
+              <a
+                href={SHARED_ICLOUD_SHORTCUT_URL}
+                target="_blank"
+                rel="noopener noreferrer"
+                onClick={() => onInstallShortcut({ navigate: false })}
+                className={`block w-full py-3 px-4 rounded-full font-display font-bold text-xs text-center tactile-press ${theme.primaryBtnExpense}`}
+              >
+                Copy Personal URL &amp; Install Shortcut
+              </a>
+            ) : (
+              <button
+                type="button"
+                disabled
+                className={`w-full py-3 px-4 rounded-full font-display font-bold text-xs opacity-60 cursor-wait ${theme.primaryBtnExpense}`}
+              >
+                Preparing Personal URL…
+              </button>
+            )}
+
+            <div className={`pt-2 border-t border-dashed space-y-1.5 text-[11px] ${theme.divider} ${theme.textSecondary}`}>
+              <p className={`font-display font-bold ${theme.textPrimary}`}>
+                Quick Setup:
+              </p>
+              <ol className="list-decimal list-inside space-y-1 leading-relaxed font-medium">
+                <li>Tap <strong>Copy Personal URL &amp; Install Shortcut</strong> above.</li>
+                <li>
+                  Paste your Personal URL into Apple Shortcuts when prompted and confirm <strong>Add Shortcut</strong>.
+                </li>
+                <li>
+                  Trigger <strong>Tolv</strong> anywhere on iOS — assign it to the <strong>Action Button</strong>,{' '}
+                  <strong>Control Center</strong>, <strong>Lock Screen</strong>, <strong>Home Screen</strong>, or ask{' '}
+                  <strong>Siri</strong>.
+                </li>
+              </ol>
+              <p className={`text-[10.5px] leading-relaxed ${theme.textMuted}`}>
+                For custom automations using strict header auth, send <code className="font-mono">POST</code> requests to the clean endpoint below with <code className="font-mono">X-Shortcut-Token</code>.
+              </p>
+            </div>
+          </div>
+
+          <div className={`p-4 rounded-3xl space-y-3 ${theme.card}`}>
+            <div className="space-y-1">
+              <label className={`text-[11px] font-display font-bold uppercase ${theme.textMuted}`}>
+                API Endpoint (POST · Header Auth)
+              </label>
+              <div className="flex items-center gap-1.5">
+                <input
+                  type="text"
+                  readOnly
+                  aria-label="Clean API Endpoint URL"
                   value={shortcutEndpointUrl}
                   className={`flex-1 min-w-0 rounded-2xl px-3.5 py-2 text-xs leading-snug font-mono ${theme.input}`}
                 />
@@ -284,37 +356,10 @@ export function SettingsTab(props = {}) {
               </div>
             </div>
 
-            <button
-              type="button"
-              disabled={!shortcutEndpointUrl}
-              onClick={onInstallShortcut}
-              className={`w-full py-3 px-4 rounded-full font-display font-bold text-xs tactile-press ${theme.primaryBtnExpense}`}
-            >
-              Copy Endpoint URL &amp; Install Shortcut
-            </button>
-
-            <div className={`pt-2 border-t border-dashed space-y-1.5 text-[11px] ${theme.divider} ${theme.textSecondary}`}>
-              <p className={`font-display font-bold ${theme.textPrimary}`}>
-                Quick Setup (Header Auth Recommended):
-              </p>
-              <ol className="list-decimal list-inside space-y-1 leading-relaxed font-medium">
-                <li>Copy your clean endpoint URL above and your <strong>Shortcut Security Token</strong> below.</li>
-                <li>
-                  Configure Apple Shortcuts with <code className="font-mono">POST</code> (or <code className="font-mono">GET</code> for metadata) and send your token in the <code className="font-mono">X-Shortcut-Token</code> HTTP header instead of a query string.
-                </li>
-                <li>
-                  Trigger <strong>Tolv</strong> anywhere on iOS — assign it to the <strong>Action Button</strong>,{' '}
-                  <strong>Control Center</strong>, <strong>Lock Screen</strong>, <strong>Home Screen</strong>, or ask{' '}
-                  <strong>Siri</strong>.
-                </li>
-              </ol>
-            </div>
-          </div>
-
-          <div className={`p-4 rounded-3xl space-y-1.5 ${theme.card}`}>
-            <label className={`text-[11px] font-display font-bold uppercase ${theme.textMuted}`}>
-              Shortcut Security Token
-            </label>
+            <div className="space-y-1.5">
+              <label className={`text-[11px] font-display font-bold uppercase ${theme.textMuted}`}>
+                Shortcut Security Token (X-Shortcut-Token)
+              </label>
             <div className="flex items-center gap-2">
               <input
                 type="text"
@@ -345,6 +390,7 @@ export function SettingsTab(props = {}) {
               </button>
               </div>
             </div>
+          </div>
           </div>
 
           {renderSessionCard('hidden lg:flex')}

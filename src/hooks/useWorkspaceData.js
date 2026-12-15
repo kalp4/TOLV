@@ -610,6 +610,24 @@ export function useWorkspaceData({
         }
 
         if (userSettings) {
+          if (
+            !userSettings.shortcut_token &&
+            typeof crypto !== 'undefined' &&
+            typeof crypto.getRandomValues === 'function'
+          ) {
+            const generatedToken = Array.from(crypto.getRandomValues(new Uint8Array(16)))
+              .map((byte) => byte.toString(16).padStart(2, '0'))
+              .join('');
+            userSettings = { ...userSettings, shortcut_token: generatedToken };
+            supabase
+              .from('user_settings')
+              .update({ shortcut_token: generatedToken })
+              .eq('user_id', uid)
+              .then(
+                () => {},
+                () => {}
+              );
+          }
           setSettings({
             currency: userSettings.currency || '₹',
             shortcut_token: userSettings.shortcut_token || ''
