@@ -17,7 +17,7 @@ export function AuthScreen({ theme, savedAccounts, loginError, onGoogleLogin, on
         <div
           className="w-[340px] h-[340px] rounded-full blur-[110px] -translate-y-24"
           style={{
-            background: 'var(--v-accent, #C4F042)',
+            background: 'var(--v-accent, #F4F4F0)',
             opacity: isDark ? 0.08 : 0.09
           }}
         />
@@ -67,7 +67,7 @@ export function AuthScreen({ theme, savedAccounts, loginError, onGoogleLogin, on
                     className="group w-full p-2.5 pr-2 rounded-2xl flex items-center justify-between gap-2 border transition-colors"
                     style={{
                       backgroundColor: 'var(--v-surface)',
-                      borderColor: 'var(--v-border-subtle)'
+                      borderColor: 'var(--v-subtle-border)'
                     }}
                   >
                     <button
@@ -80,15 +80,15 @@ export function AuthScreen({ theme, savedAccounts, loginError, onGoogleLogin, on
                           src={profile.avatar}
                           alt={profile.name}
                           className="w-9 h-9 rounded-full object-cover shrink-0 border"
-                          style={{ borderColor: 'var(--v-border-subtle)' }}
+                          style={{ borderColor: 'var(--v-subtle-border)' }}
                           referrerPolicy="no-referrer"
                         />
                       ) : (
                         <div
                           className={`w-9 h-9 rounded-full font-display font-bold text-xs flex items-center justify-center shrink-0 border ${theme.textPrimary}`}
                           style={{
-                            backgroundColor: 'var(--v-surface-elevated)',
-                            borderColor: 'var(--v-border-subtle)'
+                            backgroundColor: 'var(--v-elevated)',
+                            borderColor: 'var(--v-subtle-border)'
                           }}
                         >
                           {String(profile.name || profile.email || 'U').charAt(0).toUpperCase()}
@@ -119,9 +119,9 @@ export function AuthScreen({ theme, savedAccounts, loginError, onGoogleLogin, on
               </div>
 
               <div className="flex items-center gap-3 pt-3 pb-1">
-                <div className="h-px flex-1" style={{ backgroundColor: 'var(--v-border-subtle)' }} />
+                <div className="h-px flex-1" style={{ backgroundColor: 'var(--v-subtle-border)' }} />
                 <span className={`text-[10px] font-semibold uppercase tracking-[0.16em] ${theme.textMuted}`}>OR</span>
-                <div className="h-px flex-1" style={{ backgroundColor: 'var(--v-border-subtle)' }} />
+                <div className="h-px flex-1" style={{ backgroundColor: 'var(--v-subtle-border)' }} />
               </div>
             </div>
           )}

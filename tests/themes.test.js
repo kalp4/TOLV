@@ -22,6 +22,7 @@ import {
   loadInitialThemePreferences,
   mergeCloudThemePayload,
   normalizeHex,
+  normalizeSurfaceStyle,
   resolveThemeDefinition,
   sanitizeCustomTheme,
   saveCustomThemes,
@@ -50,7 +51,9 @@ test('all 13 built-in theme families provide both dark and light modes meeting W
   const uniqueNames = new Set(BUILT_IN_THEME_FAMILIES.map((f) => f.name?.trim()).filter(Boolean));
   assert.equal(uniqueNames.size, BUILT_IN_THEME_FAMILIES.length, 'Built-in theme names must be unique and non-empty');
   assert.equal(resolveThemeDefinition('preset:arctic-indigo', 'light', false, []).name, 'Indigo');
-  assert.equal(resolveThemeDefinition('default', 'dark', true, []).name, 'Lime');
+  assert.equal(resolveThemeDefinition('default', 'dark', true, []).name, 'Paper & Ink');
+  assert.equal(resolveThemeDefinition('preset:electric-lime', 'dark', true, []).name, 'Lime');
+  assert.equal(resolveThemeDefinition('preset:swiss-mono', 'dark', true, []).id, 'default');
 
   for (const family of BUILT_IN_THEME_FAMILIES) {
     assert.ok(family.tagline && family.tagline.trim().length > 0, `${family.name}: must include a tagline`);
@@ -318,8 +321,10 @@ test('getThemeTokens and buildCssVarsForPalette expose full semantic CSS vars an
 
   const darkVars = buildCssVarsForPalette(darkTokens.palette);
   const lightVars = buildCssVarsForPalette(lightTokens.palette);
-  assert.equal(darkVars['--v-expense-text'], '#FF6B85');
-  assert.equal(lightVars['--v-expense-text'], '#C80E3B');
+  assert.equal(darkVars['--v-canvas'], '#111215');
+  assert.equal(lightVars['--v-canvas'], '#F3F3F1');
+  assert.equal(darkVars['--v-expense-text'], '#FB718E');
+  assert.equal(lightVars['--v-expense-text'], '#C4183B');
   assert.ok(darkVars['--v-income-text'] && lightVars['--v-income-text']);
   assert.ok(darkVars['--v-transfer-text'] && lightVars['--v-transfer-text']);
   assert.ok(darkVars['--v-info-text'] && lightVars['--v-info-text']);
@@ -375,7 +380,7 @@ test('cloud theme payload builder and merge logic reconcile cross-device prefere
     {
       family: 'default',
       mode: 'dark',
-      surfaceStyle: 'tactile',
+      surfaceStyle: 'soft',
       customThemes: [customA],
       updatedAt: '2026-10-02T08:00:00.000Z'
     },
@@ -394,7 +399,7 @@ test('cloud theme payload builder and merge logic reconcile cross-device prefere
     {
       family: 'preset:hot-magenta',
       mode: 'system',
-      surfaceStyle: 'tactile',
+      surfaceStyle: 'soft',
       customThemes: [customA],
       updatedAt: '2026-10-05T09:00:00.000Z'
     },
@@ -403,16 +408,27 @@ test('cloud theme payload builder and merge logic reconcile cross-device prefere
 
   assert.equal(mergedLocalWins.family, 'preset:hot-magenta');
   assert.equal(mergedLocalWins.mode, 'system');
-  assert.equal(mergedLocalWins.surfaceStyle, 'tactile');
+  assert.equal(mergedLocalWins.surfaceStyle, 'soft');
   assert.equal(mergedLocalWins.needsPush, true);
   assert.equal(mergedLocalWins.customThemes.length, 2);
+
+  // Legacy 'tactile' value normalizes cleanly to 'soft'
+  assert.equal(normalizeSurfaceStyle('tactile'), 'soft');
+  assert.equal(normalizeSurfaceStyle('flat'), 'flat');
+  assert.equal(
+    mergeCloudThemePayload(
+      { family: 'default', mode: 'dark', surfaceStyle: 'soft', customThemes: [], updatedAt: '2026-10-01T00:00:00.000Z' },
+      { ...remotePayload, surfaceStyle: 'tactile' }
+    ).surfaceStyle,
+    'soft'
+  );
 
   // Missing selected custom theme in remote falls back cleanly to default
   const mergedDangling = mergeCloudThemePayload(
     {
       family: 'default',
       mode: 'dark',
-      surfaceStyle: 'tactile',
+      surfaceStyle: 'soft',
       customThemes: [],
       updatedAt: '2026-10-01T00:00:00.000Z'
     },

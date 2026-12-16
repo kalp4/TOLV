@@ -17,6 +17,7 @@ import {
   loadCustomThemes,
   loadInitialThemePreferences,
   mergeCloudThemePayload,
+  normalizeSurfaceStyle,
   resolveThemeDefinition,
   sanitizeCustomTheme,
   saveCustomThemes,
@@ -37,7 +38,7 @@ export function useThemeSync({
   const [themePref, setThemePref] = useState(initialThemePrefs.family);
   const [themeMode, setThemeMode] = useState(initialThemePrefs.mode);
   const [surfaceStyle, setSurfaceStyle] = useState(() => {
-    try { return localStorage.getItem(SURFACE_STYLE_KEY) === 'flat' ? 'flat' : 'tactile'; } catch { return 'tactile'; }
+    try { return normalizeSurfaceStyle(localStorage.getItem(SURFACE_STYLE_KEY)); } catch { return 'soft'; }
   });
   const [themeSyncStatus, setThemeSyncStatus] = useState(() =>
     typeof navigator !== 'undefined' && navigator.onLine ? 'local' : 'offline'
@@ -218,7 +219,7 @@ export function useThemeSync({
 
   const handleChangeSurfaceStyle = useCallback(
     (nextStyle) => {
-      const normalized = nextStyle === 'flat' ? 'flat' : 'tactile';
+      const normalized = normalizeSurfaceStyle(nextStyle);
       setSurfaceStyle(normalized);
       scheduleCloudThemePush({ surfaceStyle: normalized });
     },
@@ -300,7 +301,7 @@ export function useThemeSync({
         ? {
             family: 'default',
             mode: 'dark',
-            surfaceStyle: 'tactile',
+            surfaceStyle: 'soft',
             customThemes: [],
             updatedAt: ''
           }
@@ -338,7 +339,7 @@ export function useThemeSync({
         setCustomThemes(clearedCustom);
         setThemePref('default');
         setThemeMode('dark');
-        setSurfaceStyle('tactile');
+        setSurfaceStyle('soft');
         themeUpdatedAtRef.current = '';
         try { localStorage.removeItem(THEME_UPDATED_AT_KEY); } catch {}
         setThemeSyncStatus('synced');
@@ -373,7 +374,7 @@ export function useThemeSync({
       return true;
     }
     if (event.key === SURFACE_STYLE_KEY) {
-      setSurfaceStyle(event.newValue === 'flat' ? 'flat' : 'tactile');
+      setSurfaceStyle(normalizeSurfaceStyle(event.newValue));
       return true;
     }
     if (event.key === THEME_UPDATED_AT_KEY) {

@@ -157,64 +157,64 @@ export function ensureAccessibleColor(fgHex, bgHex, minRatio = 4.5, darkTarget =
 }
 
 export const OBSIDIAN_PALETTE = {
-  canvas: '#121624',
-  surface: '#1C2236',
-  elevated: '#262E47',
-  well: '#0E121D',
-  accent: '#C4F042',
-  textPrimary: '#F7F6F2',
-  textSecondary: '#D4DAF0',
-  textMuted: '#96A1C2',
-  outline: '#0A0D16',
-  border: '#2F3857',
-  borderStrong: '#465380',
-  income: '#1FD67A',
-  expense: '#FF4F76',
-  transfer: '#FFBE2E',
-  info: '#2CD4EB',
-  incomeText: '#3EE693',
-  expenseText: '#FF6B85',
-  transferText: '#FFD154',
-  infoText: '#57E0F2',
-  dockBg: '#1E253B',
-  activeSurface: '#C4F042',
-  activeInk: '#121608',
-  textAccent: '#CCF454',
-  focus: '#C4F042',
+  canvas: '#111215',
+  surface: '#1A1B20',
+  elevated: '#23252C',
+  well: '#0C0D10',
+  accent: '#F4F4F0',
+  textPrimary: '#F5F5F2',
+  textSecondary: '#C7C9D1',
+  textMuted: '#8D909B',
+  outline: '#090A0C',
+  border: '#2A2C34',
+  borderStrong: '#393C47',
+  income: '#22C57E',
+  expense: '#F43F68',
+  transfer: '#F5B02E',
+  info: '#38BDF8',
+  incomeText: '#4ADE9A',
+  expenseText: '#FB718E',
+  transferText: '#FCD36A',
+  infoText: '#7DD3FC',
+  dockBg: '#1C1D23',
+  activeSurface: '#F4F4F0',
+  activeInk: '#111215',
+  textAccent: '#F5F5F2',
+  focus: '#F4F4F0',
   isSignatureLight: false
 };
 
 export const PORCELAIN_PALETTE = {
-  canvas: '#F4F2EC',
+  canvas: '#F3F3F1',
   surface: '#FFFFFF',
   elevated: '#FFFFFF',
-  well: '#E8E5DC',
-  accent: '#007A3D',
-  textPrimary: '#111318',
-  textSecondary: '#373C47',
-  textMuted: '#575E6E',
-  outline: '#111318',
-  border: '#CFCAC0',
-  borderStrong: '#8E887D',
-  income: '#007A3D',
-  expense: '#E11D48',
-  transfer: '#D97706',
-  info: '#0F766E',
-  incomeText: '#007038',
-  expenseText: '#C80E3B',
-  transferText: '#9E4700',
-  infoText: '#0D6860',
+  well: '#E7E7E4',
+  accent: '#141518',
+  textPrimary: '#141518',
+  textSecondary: '#474A52',
+  textMuted: '#686C77',
+  outline: '#141518',
+  border: '#E2E2DE',
+  borderStrong: '#CBCBC5',
+  income: '#0D8A52',
+  expense: '#DC264A',
+  transfer: '#C96A09',
+  info: '#0E7490',
+  incomeText: '#0B7545',
+  expenseText: '#C4183B',
+  transferText: '#A15204',
+  infoText: '#0C627A',
   dockBg: '#FFFFFF',
-  activeSurface: '#007A3D',
+  activeSurface: '#141518',
   activeInk: '#FFFFFF',
-  textAccent: '#007A3D',
-  focus: '#007A3D',
-  isSignatureLight: false
+  textAccent: '#141518',
+  focus: '#141518',
+  isSignatureLight: true
 };
 
 const LEGACY_PRESET_ALIASES = {
   'preset:midnight-indigo': 'preset:hyper-cobalt',
-  'preset:amoled-oled': 'preset:swiss-mono',
+  'preset:amoled-oled': 'default',
   'preset:cyber-cherry': 'preset:hot-magenta',
   'preset:espresso-amber': 'preset:solar-flare',
   'preset:nordic-pine': 'preset:acid-emerald',
@@ -233,7 +233,8 @@ const LEGACY_PRESET_ALIASES = {
   'preset:linear-violet': 'preset:arctic-indigo',
   'preset:kanagawa': 'preset:golden-noir',
   'preset:flexoki': 'preset:inferno-orange',
-  'preset:cupertino': 'preset:swiss-mono',
+  'preset:cupertino': 'default',
+  'preset:swiss-mono': 'default',
   'preset:sakura-noir': 'preset:hot-magenta'
 };
 
@@ -241,8 +242,8 @@ export const BUILT_IN_THEME_FAMILIES = [
   {
     id: 'default',
     family: 'default',
-    name: 'Lime',
-    tagline: 'Navy, cream & lime',
+    name: 'Paper & Ink',
+    tagline: 'Charcoal, gray & off-white',
     nativeMode: 'dark',
     isSignature: true,
     dark: OBSIDIAN_PALETTE,
@@ -480,36 +481,36 @@ export const BUILT_IN_THEME_FAMILIES = [
     }
   },
   {
-    id: 'swiss-mono',
-    family: 'preset:swiss-mono',
-    name: 'Paper & Ink',
-    tagline: 'Charcoal, gray & off-white',
+    id: 'electric-lime',
+    family: 'preset:electric-lime',
+    name: 'Lime',
+    tagline: 'Navy, cream & lime',
     nativeMode: 'dark',
     dark: {
-      canvas: '#16171C',
-      surface: '#23252C',
-      well: '#111216',
-      accent: '#F8F7F4',
+      canvas: '#121624',
+      surface: '#1C2236',
+      well: '#0E121D',
+      accent: '#C4F042',
       textPrimary: '#F7F6F2',
-      outline: '#0B0C0F',
-      border: '#3B3E4A',
+      outline: '#0A0D16',
+      border: '#2F3857',
       income: '#1FD67A',
       expense: '#FF4F76',
       transfer: '#FFBE2E',
       info: '#2CD4EB'
     },
     light: {
-      canvas: '#EFEFF2',
+      canvas: '#F4F2EC',
       surface: '#FFFFFF',
-      well: '#E0E0E6',
-      accent: '#09090B',
-      textPrimary: '#09090B',
-      outline: '#09090B',
-      border: '#C4C4CE',
-      income: '#007A4D',
-      expense: '#D90429',
-      transfer: '#B55000',
-      info: '#0056B3'
+      well: '#E8E5DC',
+      accent: '#007A3D',
+      textPrimary: '#111318',
+      outline: '#111318',
+      border: '#CFCAC0',
+      income: '#007A3D',
+      expense: '#E11D48',
+      transfer: '#D97706',
+      info: '#0F766E'
     }
   },
   {
@@ -669,8 +670,8 @@ export function createStarterPalette(mode = 'dark') {
 
 export function deriveOppositePalette(sourcePalette, targetMode = 'light') {
   const src = sourcePalette || OBSIDIAN_PALETTE;
-  const accentHsl = hexToHsl(src.accent || '#C8FF2E');
-  const canvasHsl = hexToHsl(src.canvas || '#090A0E');
+  const accentHsl = hexToHsl(src.accent || OBSIDIAN_PALETTE.accent);
+  const canvasHsl = hexToHsl(src.canvas || OBSIDIAN_PALETTE.canvas);
   const baseHue = canvasHsl.s > 8 ? canvasHsl.h : accentHsl.h;
 
   const preserveOptionals = {
@@ -1117,10 +1118,14 @@ function compactPaletteForCloud(palette) {
   return out;
 }
 
+export function normalizeSurfaceStyle(value) {
+  return value === 'flat' ? 'flat' : 'soft';
+}
+
 export function buildCloudThemePayload({
   family = 'default',
   mode = 'dark',
-  surfaceStyle = 'tactile',
+  surfaceStyle = 'soft',
   customThemes = [],
   updatedAt = new Date().toISOString()
 } = {}) {
@@ -1128,7 +1133,7 @@ export function buildCloudThemePayload({
     v: 1,
     family: String(family || 'default'),
     mode: mode === 'system' || mode === 'light' || mode === 'dark' ? mode : 'dark',
-    surfaceStyle: surfaceStyle === 'flat' ? 'flat' : 'tactile',
+    surfaceStyle: normalizeSurfaceStyle(surfaceStyle),
     updatedAt,
     customThemes: (Array.isArray(customThemes) ? customThemes : []).slice(0, 12).map((item) => ({
       id: item.id,
@@ -1148,7 +1153,7 @@ export function mergeCloudThemePayload(localState, remotePayload) {
     return {
       family: local.family || 'default',
       mode: local.mode || 'dark',
-      surfaceStyle: local.surfaceStyle === 'flat' ? 'flat' : 'tactile',
+      surfaceStyle: normalizeSurfaceStyle(local.surfaceStyle),
       customThemes: localCustom,
       updatedAt: local.updatedAt || '',
       changed: false,
@@ -1196,12 +1201,8 @@ export function mergeCloudThemePayload(localState, remotePayload) {
       : local.mode || 'dark'
     : local.mode || 'dark';
   const finalSurface = preferRemote
-    ? remotePayload.surfaceStyle === 'flat'
-      ? 'flat'
-      : 'tactile'
-    : local.surfaceStyle === 'flat'
-    ? 'flat'
-    : 'tactile';
+    ? normalizeSurfaceStyle(remotePayload.surfaceStyle)
+    : normalizeSurfaceStyle(local.surfaceStyle);
   const finalUpdatedAt = preferRemote ? remotePayload.updatedAt : local.updatedAt || remotePayload.updatedAt || '';
 
   const customChanged =
@@ -1212,7 +1213,7 @@ export function mergeCloudThemePayload(localState, remotePayload) {
     customChanged ||
     finalFamily !== local.family ||
     finalMode !== local.mode ||
-    finalSurface !== local.surfaceStyle;
+    finalSurface !== normalizeSurfaceStyle(local.surfaceStyle);
 
   return {
     family: finalFamily,
@@ -1486,62 +1487,62 @@ export function buildCssVarsForPalette(palette) {
   const onInfo = pickBestContrastInk(p.info, p.outline, '#FFFFFF');
 
   const sheen = isDark
-    ? 'linear-gradient(180deg, rgba(255, 255, 255, 0.06) 0%, rgba(255, 255, 255, 0) 48%)'
-    : 'linear-gradient(180deg, rgba(255, 255, 255, 0.9) 0%, rgba(255, 255, 255, 0) 55%)';
+    ? 'linear-gradient(180deg, rgba(255, 255, 255, 0.03) 0%, rgba(255, 255, 255, 0) 42%)'
+    : 'none';
 
   const cardShadow = isDark
-    ? `inset 0 1px 0 rgba(255, 255, 255, 0.05), 0 2px 0 rgba(${outlineRgb}, 0.85), 0 6px 16px -6px rgba(0, 0, 0, 0.30)`
-    : `inset 0 1px 0 rgba(255, 255, 255, 0.92), 0 2px 0 rgba(${outlineRgb}, 0.11), 0 4px 12px -4px rgba(${outlineRgb}, 0.06)`;
+    ? 'inset 0 1px 0 rgba(255, 255, 255, 0.04), 0 4px 16px -4px rgba(0, 0, 0, 0.36)'
+    : `0 1px 2px rgba(${outlineRgb}, 0.04), 0 6px 18px -6px rgba(${outlineRgb}, 0.06)`;
 
   const elevatedShadow = isDark
-    ? `inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 3px 0 rgba(${outlineRgb}, 0.85), 0 10px 22px -6px rgba(0, 0, 0, 0.36)`
-    : `0 3px 0 rgba(${outlineRgb}, 0.16), 0 8px 20px -6px rgba(${outlineRgb}, 0.08)`;
+    ? 'inset 0 1px 0 rgba(255, 255, 255, 0.05), 0 8px 24px -6px rgba(0, 0, 0, 0.44)'
+    : `0 2px 6px -1px rgba(${outlineRgb}, 0.06), 0 10px 24px -8px rgba(${outlineRgb}, 0.09)`;
 
   const elevatedShadowActive = isDark
-    ? `0 1px 0 rgba(${outlineRgb}, 0.85)`
-    : `0 1px 0 rgba(${outlineRgb}, 0.16)`;
+    ? '0 2px 6px -2px rgba(0, 0, 0, 0.34)'
+    : `0 1px 3px rgba(${outlineRgb}, 0.07)`;
 
   const heroShadow = isDark
-    ? `inset 0 1px 0 rgba(255, 255, 255, 0.07), 0 4px 0 rgba(${outlineRgb}, 0.88), 0 14px 32px -12px rgba(0, 0, 0, 0.42)`
-    : `inset 0 1.5px 0 rgba(255, 255, 255, 0.96), 0 5px 0 ${p.outline}, 0 14px 32px -10px rgba(${outlineRgb}, 0.12)`;
+    ? 'inset 0 1px 0 rgba(255, 255, 255, 0.05), 0 12px 32px -10px rgba(0, 0, 0, 0.48)'
+    : `0 2px 8px -2px rgba(${outlineRgb}, 0.05), 0 14px 32px -12px rgba(${outlineRgb}, 0.10)`;
 
   const pillIdleShadow = isDark
-    ? `inset 0 1px 0 rgba(255, 255, 255, 0.05), 0 2px 0 rgba(${outlineRgb}, 0.82)`
-    : `inset 0 1px 0 rgba(255, 255, 255, 0.95), 0 2px 0 rgba(${outlineRgb}, 0.11)`;
+    ? 'inset 0 1px 0 rgba(255, 255, 255, 0.04), 0 1px 2px rgba(0, 0, 0, 0.24)'
+    : `0 1px 2px rgba(${outlineRgb}, 0.04)`;
 
-  const darkHighlightAlpha = p.activeInk === '#FFFFFF' ? 0.16 : 0.38;
+  const darkHighlightAlpha = p.activeInk === '#FFFFFF' ? 0.14 : 0.25;
 
   const pillActiveShadow = isDark
-    ? `inset 0 1.5px 0 rgba(255, 255, 255, ${darkHighlightAlpha}), 0 3px 0 rgba(${outlineRgb}, 0.88), 0 5px 12px -4px rgba(${accentRgb}, 0.28)`
-    : `inset 0 1.5px 0 rgba(255, 255, 255, 0.28), 0 3px 0 rgba(${outlineRgb}, 0.28), 0 4px 11px -3px rgba(${accentRgb}, 0.25)`;
+    ? `inset 0 1px 0 rgba(255, 255, 255, ${darkHighlightAlpha}), 0 4px 12px -3px rgba(0, 0, 0, 0.40)`
+    : `0 2px 8px -2px rgba(${outlineRgb}, 0.18)`;
 
   const pillActiveShadowPressed = isDark
-    ? `0 1px 0 rgba(${outlineRgb}, 0.88)`
-    : `0 1px 0 rgba(${outlineRgb}, 0.28)`;
+    ? '0 1px 4px rgba(0, 0, 0, 0.28)'
+    : `0 1px 3px rgba(${outlineRgb}, 0.12)`;
 
   const numpadShadow = isDark
-    ? `inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 3px 0 rgba(${outlineRgb}, 0.9)`
-    : `inset 0 1.5px 0 rgba(255, 255, 255, 0.95), 0 3px 0 ${p.outline}`;
+    ? 'inset 0 1px 0 rgba(255, 255, 255, 0.045), 0 2px 6px -1px rgba(0, 0, 0, 0.34)'
+    : `0 1px 2px rgba(${outlineRgb}, 0.05), 0 2px 6px -2px rgba(${outlineRgb}, 0.05)`;
 
   const primaryBtnShadow = isDark
-    ? `inset 0 1.5px 0 rgba(255, 255, 255, ${darkHighlightAlpha}), 0 4px 0 rgba(${outlineRgb}, 0.9), 0 7px 14px -4px rgba(${accentRgb}, 0.30)`
-    : `inset 0 1.5px 0 rgba(255, 255, 255, 0.28), 0 4px 0 ${p.outline}, 0 6px 14px -4px rgba(${accentRgb}, 0.32)`;
+    ? `inset 0 1px 0 rgba(255, 255, 255, ${darkHighlightAlpha}), 0 8px 20px -6px rgba(0, 0, 0, 0.46)`
+    : `0 4px 14px -4px rgba(${outlineRgb}, 0.22)`;
 
   const primaryBtnShadowActive = isDark
-    ? `0 2px 0 rgba(${outlineRgb}, 0.9)`
-    : `0 2px 0 ${p.outline}`;
+    ? '0 2px 8px -2px rgba(0, 0, 0, 0.34)'
+    : `0 1px 4px rgba(${outlineRgb}, 0.16)`;
 
   const dockShadow = isDark
-    ? `inset 0 1.5px 0 rgba(255, 255, 255, 0.09), 0 4px 0 rgba(${outlineRgb}, 0.85), 0 14px 32px rgba(0, 0, 0, 0.44)`
-    : `inset 0 1.5px 0 rgba(255, 255, 255, 0.95), 0 4px 0 ${p.outline}, 0 14px 32px rgba(${outlineRgb}, 0.18)`;
+    ? 'inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 16px 36px -6px rgba(0, 0, 0, 0.54)'
+    : `0 8px 28px -4px rgba(${outlineRgb}, 0.11), 0 2px 8px -2px rgba(${outlineRgb}, 0.05)`;
 
   const lensShadow = isDark
-    ? `inset 0 1.5px 0 rgba(255, 255, 255, ${darkHighlightAlpha}), 0 2px 0 rgba(${outlineRgb}, 0.85), 0 5px 14px -4px rgba(${accentRgb}, 0.26)`
-    : `inset 0 1.5px 0 rgba(255, 255, 255, 0.24), 0 2px 0 rgba(${outlineRgb}, 0.3)`;
+    ? '0 2px 10px -2px rgba(0, 0, 0, 0.36)'
+    : `0 2px 8px -2px rgba(${outlineRgb}, 0.20)`;
 
   const sheetShadow = isDark
-    ? `0 8px 0 rgba(${outlineRgb}, 0.85), 0 24px 56px -12px rgba(0, 0, 0, 0.50)`
-    : `0 8px 0 rgba(${outlineRgb}, 0.2), 0 24px 60px -12px rgba(${outlineRgb}, 0.22)`;
+    ? 'inset 0 1px 0 rgba(255, 255, 255, 0.05), 0 24px 64px -12px rgba(0, 0, 0, 0.62)'
+    : `0 24px 60px -12px rgba(${outlineRgb}, 0.16), 0 4px 16px -4px rgba(${outlineRgb}, 0.07)`;
 
   return {
     '--v-canvas': p.canvas,
@@ -1615,19 +1616,20 @@ export function buildCssVarsForPalette(palette) {
       : p.textPrimary,
     '--v-numpad-special-bg': isDark ? p.elevated : p.well,
     '--v-numpad-special-hover': isDark ? mixHex(p.elevated, p.textPrimary, 0.06) : mixHex(p.well, p.outline, 0.06),
-    '--v-numpad-border': isDark ? p.outline : `rgba(${outlineRgb}, 0.82)`,
-    '--v-card-border': isDark ? p.border : `rgba(${outlineRgb}, 0.18)`,
-    '--v-elevated-border': isDark ? p.borderStrong : `rgba(${outlineRgb}, 0.36)`,
-    '--v-input-border': isDark ? p.borderStrong : `rgba(${outlineRgb}, 0.24)`,
-    '--v-subtle-border': isDark ? p.border : `rgba(${outlineRgb}, 0.14)`,
-    '--v-dash-border': isDark ? p.borderStrong : `rgba(${outlineRgb}, 0.28)`,
-    '--v-divider': isDark ? p.border : `rgba(${outlineRgb}, 0.18)`,
+    '--v-numpad-border': isDark ? p.border : `rgba(${outlineRgb}, 0.12)`,
+    '--v-card-border': isDark ? p.border : `rgba(${outlineRgb}, 0.10)`,
+    '--v-elevated-border': isDark ? p.borderStrong : `rgba(${outlineRgb}, 0.16)`,
+    '--v-input-border': isDark ? p.borderStrong : `rgba(${outlineRgb}, 0.16)`,
+    '--v-subtle-border': isDark ? p.border : `rgba(${outlineRgb}, 0.08)`,
+    '--v-dash-border': isDark ? p.borderStrong : `rgba(${outlineRgb}, 0.18)`,
+    '--v-divider': isDark ? p.border : `rgba(${outlineRgb}, 0.10)`,
     '--v-cta-idle-bg': isDark ? p.surface : p.well,
-    '--v-cta-idle-border': isDark ? p.borderStrong : `rgba(${outlineRgb}, 0.22)`,
-    '--v-halo-accent-alpha': isDark ? '0.16' : '0.20',
-    '--v-halo-info-alpha': isDark ? '0.08' : '0.10',
-    '--v-handle-color': isDark ? `rgba(${hexToRgbTriplet(p.textMuted)}, 0.45)` : `rgba(${outlineRgb}, 0.25)`,
-    '--v-nav-lens-border': p.outline,
+    '--v-cta-idle-border': isDark ? p.borderStrong : `rgba(${outlineRgb}, 0.14)`,
+    '--v-halo-accent-alpha': isDark ? '0.12' : '0.12',
+    '--v-halo-info-alpha': isDark ? '0.06' : '0.06',
+    '--v-handle-color': isDark ? `rgba(${hexToRgbTriplet(p.textMuted)}, 0.45)` : `rgba(${outlineRgb}, 0.22)`,
+    '--v-badge-border': isDark ? 'rgba(255, 255, 255, 0.14)' : `rgba(${outlineRgb}, 0.14)`,
+    '--v-nav-lens-border': 'transparent',
     '--v-badge-on-outline': ensureAccessibleColor(p.accent, p.outline, 4.5, '#090A0E', '#FFFFFF'),
     '--v-edit-idle-bg': isDark ? p.elevated : p.well,
     '--v-edit-idle-hover': p.isSignatureLight ? p.textPrimary : p.textAccent
@@ -1677,6 +1679,7 @@ export function applyThemeToDocument(themeDef) {
       localStorage.setItem(
         THEME_PAINT_CACHE_KEY,
         JSON.stringify({
+          version: 2,
           family: themeDef.family,
           mode: themeDef.mode || (isDark ? 'dark' : 'light'),
           dark: {

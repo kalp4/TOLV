@@ -639,7 +639,7 @@ export function AccountsTab(props = {}) {
             <button
               type="button"
               onClick={onOpenNewAccount}
-              className={`min-w-[118px] md:min-w-0 p-3 lg:py-3.5 rounded-[20px] border-2 border-dashed flex flex-col items-center justify-center gap-1 shrink-0 tactile-press ${theme.dashBorder} ${theme.textSecondary}`}
+              className={`min-w-[118px] md:min-w-0 p-3 lg:py-3.5 rounded-[20px] border border-dashed flex flex-col items-center justify-center gap-1 shrink-0 tactile-press ${theme.dashBorder} ${theme.textSecondary}`}
             >
               <span className="text-xl font-display font-bold">+</span>
               <span className="text-[11px] font-display font-bold">New Account</span>

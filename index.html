@@ -6,7 +6,7 @@
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" id="apple-status-bar-meta" />
     <meta name="apple-mobile-web-app-title" content="Tolv" />
-    <meta name="theme-color" content="#121624" id="theme-color-meta" />
+    <meta name="theme-color" content="#111215" id="theme-color-meta" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <link rel="apple-touch-icon" id="ios-touch-icon" href="/logo.png" />
     <link rel="manifest" href="/manifest.json" />
@@ -35,7 +35,7 @@
           }
 
           var isDark = effectiveMode === 'dark';
-          var backgroundHex = isDark ? '#121624' : '#F4F2EC';
+          var backgroundHex = isDark ? '#111215' : '#F3F3F1';
           var normalizedFamily =
             savedFamily === 'system' || savedFamily === 'dark' || savedFamily === 'light' ? 'default' : savedFamily;
 
@@ -50,9 +50,13 @@
                 (paintCache.dark.canvasHex === '#120509' ||
                   paintCache.dark.canvasHex === '#0A0D12' ||
                   paintCache.dark.canvasHex === '#090A0E' ||
-                  paintCache.dark.canvasHex === '#191B22');
+                  paintCache.dark.canvasHex === '#191B22' ||
+                  paintCache.dark.canvasHex === '#121624');
               var variant =
-                !isLegacyDefault && paintCache && paintCache.family === normalizedFamily
+                !isLegacyDefault &&
+                paintCache &&
+                paintCache.version === 2 &&
+                paintCache.family === normalizedFamily
                   ? paintCache[effectiveMode]
                   : null;
               if (variant && variant.canvasHex) {
@@ -75,7 +79,7 @@
           document.documentElement.style.colorScheme = isDark ? 'dark' : 'light';
           document.documentElement.dataset.theme = isDark ? 'dark' : 'light';
           var savedSurfaceStyle = localStorage.getItem('tapx_surface_style_v1');
-          document.documentElement.dataset.surfaceStyle = savedSurfaceStyle === 'flat' ? 'flat' : 'tactile';
+          document.documentElement.dataset.surfaceStyle = savedSurfaceStyle === 'flat' ? 'flat' : 'soft';
           var isStandalone = Boolean(
             window.navigator.standalone ||
               (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches)
@@ -124,49 +128,49 @@
                 context.closePath();
               }
 
-              context.fillStyle = '#121624';
+              context.fillStyle = '#111215';
               context.fillRect(0, 0, 512, 512);
 
               context.save();
               context.translate(-4, 8);
 
-              context.fillStyle = '#0B0F19';
+              context.fillStyle = '#090A0C';
               traceRoundedRect(106, 224, 316, 224, 46);
               context.fill();
 
               [
-                { x: 168, y: 146, w: 56, h: 120, color: '#38BDF8' },
-                { x: 240, y: 108, w: 56, h: 158, color: '#34D399' },
-                { x: 312, y: 68, w: 56, h: 198, color: '#C4F042' }
+                { x: 168, y: 146, w: 56, h: 120, color: '#52555E' },
+                { x: 240, y: 108, w: 56, h: 158, color: '#989CA6' },
+                { x: 312, y: 68, w: 56, h: 198, color: '#F4F4F0' }
               ].forEach(function (bar) {
                 context.fillStyle = bar.color;
                 traceRoundedRect(bar.x, bar.y, bar.w, bar.h, 14);
                 context.fill();
-                context.lineWidth = 8;
-                context.strokeStyle = '#0B0F19';
+                context.lineWidth = 6;
+                context.strokeStyle = '#141518';
                 context.stroke();
               });
 
-              context.fillStyle = '#DCE5F2';
+              context.fillStyle = '#E7E7E2';
               traceRoundedRect(100, 216, 316, 218, 44);
               context.fill();
-              context.lineWidth = 10;
-              context.strokeStyle = '#0B0F19';
+              context.lineWidth = 7;
+              context.strokeStyle = '#141518';
               context.stroke();
 
-              context.fillStyle = '#1B2336';
+              context.fillStyle = '#1A1B20';
               traceRoundedRect(324, 298, 102, 64, 32);
               context.fill();
-              context.lineWidth = 9;
-              context.strokeStyle = '#0B0F19';
+              context.lineWidth = 6;
+              context.strokeStyle = '#141518';
               context.stroke();
 
-              context.fillStyle = '#C4F042';
+              context.fillStyle = '#F4F4F0';
               context.beginPath();
               context.arc(358, 330, 13, 0, Math.PI * 2);
               context.fill();
-              context.lineWidth = 6;
-              context.strokeStyle = '#0B0F19';
+              context.lineWidth = 4;
+              context.strokeStyle = '#141518';
               context.stroke();
 
               context.restore();
@@ -203,7 +207,7 @@
         overflow: hidden;
         overscroll-behavior: none;
         overscroll-behavior-x: none;
-        background-color: var(--v-canvas, #121624);
+        background-color: var(--v-canvas, #111215);
       }
       @media (display-mode: standalone) {
         :root,
