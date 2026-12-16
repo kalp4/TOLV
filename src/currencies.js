@@ -28,8 +28,8 @@ const CURATED_CURRENCY_OVERRIDES = [
   { code: 'USD', symbol: '$', flag: '🇺🇸', name: 'US Dollar', locale: 'en-US', decimals: 2 },
   { code: 'EUR', symbol: '€', flag: '🇪🇺', name: 'Euro', locale: 'en-IE', decimals: 2 },
   { code: 'GHS', symbol: 'GH₵', flag: '🇬🇭', name: 'Ghanaian Cedi', locale: 'en-GH', decimals: 2 },
-  { code: 'GBP', symbol: '£', flag: '🇬🇧', name: 'British Pound', locale: 'en-GB', decimals: 2 },
   { code: 'AED', symbol: 'د.إ', flag: '🇦🇪', name: 'UAE Dirham', locale: 'en-US', decimals: 2 },
+  { code: 'GBP', symbol: '£', flag: '🇬🇧', name: 'British Pound', locale: 'en-GB', decimals: 2 },
   { code: 'SGD', symbol: 'S$', flag: '🇸🇬', name: 'Singapore Dollar', locale: 'en-SG', decimals: 2 },
   { code: 'JPY', symbol: '¥', flag: '🇯🇵', name: 'Japanese Yen', locale: 'ja-JP', decimals: 0 },
   { code: 'CAD', symbol: 'C$', flag: '🇨🇦', name: 'Canadian Dollar', locale: 'en-CA', decimals: 2 },
@@ -69,7 +69,7 @@ const CURATED_CURRENCY_OVERRIDES = [
 ];
 
 // Fast quick-pick currencies rendered before expanding the full searchable UN currency list.
-export const CURRENCIES = CURATED_CURRENCY_OVERRIDES.slice(0, 4);
+export const CURRENCIES = CURATED_CURRENCY_OVERRIDES.slice(0, 5);
 
 // Offline reference fallback rates anchored at USD = 1.0 until live FX rates finish syncing.
 export const DEFAULT_RATES_USD = {

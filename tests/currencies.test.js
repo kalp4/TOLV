@@ -224,10 +224,10 @@ test('supports strictly UN-recognized currencies, dynamic Intl metadata, search,
   }
 });
 
-test('default quick currencies are INR, USD, EUR, GHS and CurrencyPicker exposes scroll cues and Other panel', () => {
+test('default quick currencies are INR, USD, EUR, GHS, AED and CurrencyPicker exposes scroll cues and Other panel', () => {
   assert.deepEqual(
     CURRENCIES.map((c) => c.code),
-    ['INR', 'USD', 'EUR', 'GHS']
+    ['INR', 'USD', 'EUR', 'GHS', 'AED']
   );
 
   const ghs = getCurrencyMeta('GHS');
