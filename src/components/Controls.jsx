@@ -1062,19 +1062,19 @@ export function CurrencyPicker({
   return (
     <div className="space-y-2 w-full max-w-full min-w-0">
       {!isExpanded ? (
-        <div className="w-full max-w-full min-w-0 flex flex-wrap items-center gap-x-[3px] gap-y-2 sm:gap-x-1">
+        <div className="w-full max-w-full min-w-0 flex flex-wrap items-center gap-x-[3px] gap-y-2 sm:gap-x-1.5">
           {quickList.map((item) => (
             <SelectionChip
               key={item.code}
               theme={theme}
               active={activeCode === item.code}
-              className="!px-1.5 !py-[5px] !gap-[3px] !text-[10.5px]"
+              className="!flex-auto !justify-center !px-1 !py-1.5 !gap-[3px] !text-[11px] whitespace-nowrap"
               onClick={() => {
                 playQuickChip();
                 onChange?.(item.code);
               }}
             >
-              <span className="opacity-75 font-semibold leading-none text-[10px]" aria-hidden="true">
+              <span className="opacity-75 font-semibold leading-none text-[10.5px]" aria-hidden="true">
                 {item.symbol}
               </span>
               <span className="leading-none">{item.code}</span>
