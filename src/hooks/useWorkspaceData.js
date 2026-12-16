@@ -41,6 +41,46 @@ const WARM_HEAD_SIZE = 250;
 const TX_PAGE_SIZE = 1000;
 const TX_MAX_ROWS = 25000;
 
+const DEFAULT_SETTINGS = { currency: '₹', shortcut_token: '' };
+
+function extractServerTxs(snapshot) {
+  return Array.isArray(snapshot?.transactions)
+    ? snapshot.transactions.filter(
+        (tx) => !tx?.pendingSync && !String(tx?.id || '').startsWith('temp-')
+      )
+    : [];
+}
+
+function loadUserSwitchSnapshot(uid) {
+  if (!uid) {
+    return {
+      settings: { ...DEFAULT_SETTINGS },
+      wallets: [],
+      categories: [],
+      transactions: [],
+      serverTxs: [],
+      serverWallets: []
+    };
+  }
+  const hot = readHotCachedWorkspace();
+  const userHot = hot?.userId === uid ? hot : null;
+  let userOps = [];
+  try {
+    userOps = readUserOutbox(uid);
+  } catch {
+    userOps = [];
+  }
+  const reconciled = reconcileCachedWorkspace(userHot, userOps);
+  return {
+    settings: userHot?.settings || { ...DEFAULT_SETTINGS },
+    wallets: reconciled.wallets,
+    categories: reconciled.categories,
+    transactions: reconciled.transactions,
+    serverTxs: extractServerTxs(userHot),
+    serverWallets: Array.isArray(userHot?.wallets) ? userHot.wallets : []
+  };
+}
+
 export function useWorkspaceData({
   session,
   userId,
@@ -74,7 +114,7 @@ export function useWorkspaceData({
   onDateRolloverRef
 }) {
   const [settings, setSettings] = useState(
-    cachedWorkspace?.settings || { currency: '₹', shortcut_token: '' }
+    cachedWorkspace?.settings || { ...DEFAULT_SETTINGS }
   );
   const [initialLedger] = useState(() => reconcileCachedWorkspace(cachedWorkspace, outbox));
   const [rawAccounts, setAccounts] = useState(initialLedger.wallets);
@@ -88,6 +128,8 @@ export function useWorkspaceData({
   const [dbError, setDbError] = useState('');
   const [isOnline, setIsOnline] = useState(() => (typeof navigator !== 'undefined' ? navigator.onLine : true));
 
+  const activeUserIdRef = useRef(userId);
+  const hydratedUserIdRef = useRef(userId);
   const syncInFlightRef = useRef(false);
   const backfillInFlightRef = useRef(false);
   const hasServerSyncRef = useRef(false);
@@ -103,13 +145,7 @@ export function useWorkspaceData({
   const activeAccountsRef = useRef(accounts);
   const activeCategoriesRef = useRef(categories);
   const activeTransactionsRef = useRef(transactions);
-  const [initialServerTxs] = useState(() =>
-    Array.isArray(cachedWorkspace?.transactions)
-      ? cachedWorkspace.transactions.filter(
-          (tx) => !tx?.pendingSync && !String(tx?.id || '').startsWith('temp-')
-        )
-      : []
-  );
+  const [initialServerTxs] = useState(() => extractServerTxs(cachedWorkspace));
   const serverTxsRef = useRef(initialServerTxs);
   const serverTxCountRef = useRef(initialServerTxs.length);
   const serverWalletsRef = useRef(
@@ -141,7 +177,7 @@ export function useWorkspaceData({
       Boolean(handleThemeStorageEvent(event) || handleCurrencyStorageEvent(event));
 
     onSiblingSyncRef.current = (nextOps) => {
-      if (!userId || !mountedRef.current) return;
+      if (!userId || !mountedRef.current || activeUserIdRef.current !== userId) return;
       const hot = readHotCachedWorkspace();
       if (hot?.userId === userId && Array.isArray(hot.transactions)) {
         const reconciled = reconcileCachedWorkspace(hot, nextOps);
@@ -204,7 +240,7 @@ export function useWorkspaceData({
     if (!userId) return undefined;
     let cancelled = false;
     readFullWorkspaceIdb(userId).then((idbCache) => {
-      if (cancelled || !mountedRef.current || !idbCache) return;
+      if (cancelled || !mountedRef.current || activeUserIdRef.current !== userId || !idbCache) return;
       if (hasServerSyncRef.current && lastFullSyncAtRef.current > 0) return;
       if (
         !Array.isArray(idbCache.transactions) ||
@@ -226,19 +262,30 @@ export function useWorkspaceData({
         activeTransactionsRef.current,
         filteredIdbTxs
       );
+      const usingActiveWallets = activeAccountsRef.current.length > 0;
       const reconciled = reconcileCachedWorkspace(
         {
           ...idbCache,
-          wallets:
-            activeAccountsRef.current.length > 0 ? activeAccountsRef.current : idbCache.wallets,
+          wallets: usingActiveWallets ? activeAccountsRef.current : idbCache.wallets,
           categories:
             activeCategoriesRef.current.length > 0
               ? activeCategoriesRef.current
               : idbCache.categories,
           transactions: mergedTx,
-          appliedOutboxTokens: outboxRef.current.map((op) => getOutboxOpToken(op))
+          appliedOutboxTokens: usingActiveWallets
+            ? Array.from(
+                new Set([
+                  ...(Array.isArray(latestSnapshotRef.current?.appliedOutboxTokens)
+                    ? latestSnapshotRef.current.appliedOutboxTokens
+                    : []),
+                  ...outboxRef.current.map((op) => getOutboxOpToken(op))
+                ])
+              )
+            : Array.isArray(idbCache.appliedOutboxTokens)
+            ? idbCache.appliedOutboxTokens
+            : null
         },
-        readUserOutbox(userId)
+        liveOpsForIdb
       );
       setAccounts(reconciled.wallets);
       if (Array.isArray(reconciled.categories) && reconciled.categories.length > 0) {
@@ -255,7 +302,7 @@ export function useWorkspaceData({
   }, [userId, mountedRef, outboxRef]);
 
   useEffect(() => {
-    if (!session?.user?.id) return undefined;
+    if (!session?.user?.id || hydratedUserIdRef.current !== session.user.id) return undefined;
     const snapshot = {
       userId: session.user.id,
       userEmail: session.user.email || '',
@@ -293,11 +340,46 @@ export function useWorkspaceData({
     outbox
   ]);
 
+  // Reset workspace state and sync refs cleanly whenever the active userId changes.
+  useEffect(() => {
+    if (hydratedUserIdRef.current === userId) return;
+    activeUserIdRef.current = userId;
+    hydratedUserIdRef.current = userId;
+
+    syncInFlightRef.current = false;
+    backfillInFlightRef.current = false;
+    hasServerSyncRef.current = false;
+    seedingDoneRef.current = false;
+    lastFetchAtRef.current = 0;
+    lastFullSyncAtRef.current = 0;
+    lastAuthCheckAtRef.current = 0;
+    walletsHasCurrencyColumnRef.current = false;
+    txHasToAmountColumnRef.current = false;
+    latestSnapshotRef.current = null;
+
+    const next = loadUserSwitchSnapshot(userId);
+    activeAccountsRef.current = next.wallets;
+    activeCategoriesRef.current = next.categories;
+    activeTransactionsRef.current = next.transactions;
+    serverTxsRef.current = next.serverTxs;
+    serverTxCountRef.current = next.serverTxs.length;
+    serverWalletsRef.current = next.serverWallets;
+
+    setIsSyncing(false);
+    setDbError('');
+    setSettings(next.settings);
+    setAccounts(next.wallets);
+    setCategories(next.categories);
+    setTransactions(next.transactions);
+  }, [userId]);
+
   // Flush hot local cache & pending debounced preference timers when tab backgrounds.
   useEffect(() => {
     if (!userId) return undefined;
     const flushLocalState = () => {
-      if (latestSnapshotRef.current) writeHotCachedWorkspace(latestSnapshotRef.current);
+      if (latestSnapshotRef.current && latestSnapshotRef.current.userId === userId) {
+        writeHotCachedWorkspace(latestSnapshotRef.current);
+      }
       flushPendingThemeTimer();
       flushPendingCurrencyTimer();
     };
@@ -367,13 +449,20 @@ export function useWorkspaceData({
       try {
         let olderRows = [];
         for (let offset = startOffset; offset < TX_MAX_ROWS; offset += TX_PAGE_SIZE) {
-          if (!mountedRef.current || (typeof navigator !== 'undefined' && !navigator.onLine)) return;
+          if (
+            !mountedRef.current ||
+            activeUserIdRef.current !== uid ||
+            (typeof navigator !== 'undefined' && !navigator.onLine)
+          ) {
+            return;
+          }
           const txRes = await supabase
             .from('transactions')
             .select('*')
             .eq('user_id', uid)
             .order('created_at', { ascending: false })
             .range(offset, offset + TX_PAGE_SIZE - 1);
+          if (!mountedRef.current || activeUserIdRef.current !== uid) return;
           if (txRes.error) return;
           const batch = Array.isArray(txRes.data) ? txRes.data : [];
           if (batch.length > 0) {
@@ -382,7 +471,13 @@ export function useWorkspaceData({
           if (batch.length < TX_PAGE_SIZE) break;
         }
 
-        if (!mountedRef.current || committedEpochRef.current !== initialCommittedEpoch) return;
+        if (
+          !mountedRef.current ||
+          activeUserIdRef.current !== uid ||
+          committedEpochRef.current !== initialCommittedEpoch
+        ) {
+          return;
+        }
 
         const baseServerTxs = fullReconcile
           ? sortTransactionsDesc([...serverTxsRef.current.slice(0, startOffset), ...olderRows])
@@ -405,7 +500,9 @@ export function useWorkspaceData({
         setTransactions(overlaid.transactions);
         broadcastSyncEvent('workspace_synced');
       } finally {
-        backfillInFlightRef.current = false;
+        if (activeUserIdRef.current === uid) {
+          backfillInFlightRef.current = false;
+        }
       }
     },
     [
@@ -421,7 +518,7 @@ export function useWorkspaceData({
 
   const fetchWorkspaceData = useCallback(
     async (uid, { force = false, recheckCapabilities = false } = {}) => {
-      if (!uid || syncInFlightRef.current) return false;
+      if (!uid || activeUserIdRef.current !== uid || syncInFlightRef.current) return false;
       if (typeof navigator !== 'undefined' && !navigator.onLine) {
         setIsOnline(false);
         return false;
@@ -455,7 +552,7 @@ export function useWorkspaceData({
         ) {
           scheduleOutboxDrain(0);
         }
-        if (!mountedRef.current) return false;
+        if (!mountedRef.current || activeUserIdRef.current !== uid) return false;
 
         // Tiny ~200-byte change digest check avoids downloading rows when nothing changed on Supabase.
         const postFlushOps = readUserOutbox(uid);
@@ -466,6 +563,7 @@ export function useWorkspaceData({
 
         if (canCheckDigest) {
           const digestRes = await supabase.rpc('get_workspace_sync_digest');
+          if (!mountedRef.current || activeUserIdRef.current !== uid) return false;
           if (!digestRes.error && digestRes.data) {
             setCachedRpcCapability('get_workspace_sync_digest', true);
             const savedWatermark = readSyncWatermark(uid);
@@ -515,6 +613,7 @@ export function useWorkspaceData({
               : Promise.resolve({ data: { user: sessionUserRef.current } })
           ]);
 
+        if (!mountedRef.current || activeUserIdRef.current !== uid) return false;
         if (settingsRes.error) throw settingsRes.error;
         if (accountsRes.error) throw accountsRes.error;
         if (categoriesRes.error) throw categoriesRes.error;
@@ -562,7 +661,7 @@ export function useWorkspaceData({
           }
         })();
 
-        if (!mountedRef.current) return false;
+        if (!mountedRef.current || activeUserIdRef.current !== uid) return false;
         if (!seedingDoneRef.current) {
           if (!alreadySeeded && fetchedAccounts.length === 0 && totalServerCount === 0) {
             const { data: seededAccounts, error } = await supabase
@@ -575,6 +674,7 @@ export function useWorkspaceData({
             }
           }
 
+          if (!mountedRef.current || activeUserIdRef.current !== uid) return false;
           if (!alreadySeeded && fetchedCategories.length === 0 && totalServerCount === 0) {
             const { data: seededCats, error } = await supabase
               .from('categories')
@@ -586,6 +686,7 @@ export function useWorkspaceData({
             }
           }
 
+          if (!mountedRef.current || activeUserIdRef.current !== uid) return false;
           if (
             fetchedAccounts.length > 0 ||
             fetchedCategories.length > 0 ||
@@ -600,11 +701,13 @@ export function useWorkspaceData({
 
         fetchedTx = reconcileShortcutNotes(fetchedTx, fetchedCategories);
 
-        if (!mountedRef.current) return false;
+        if (!mountedRef.current || activeUserIdRef.current !== uid) return false;
         // If an outbox write committed concurrently mid-fetch, schedule a quick re-pull instead of merging a stale snapshot.
         if (committedEpochRef.current !== committedEpochBefore || flushingOutboxRef.current) {
           setTimeout(() => {
-            if (mountedRef.current) fetchWorkspaceDataRef.current?.(uid, { force: true });
+            if (mountedRef.current && activeUserIdRef.current === uid) {
+              fetchWorkspaceDataRef.current?.(uid, { force: true });
+            }
           }, 150);
           return false;
         }
@@ -708,7 +811,7 @@ export function useWorkspaceData({
           supabase
             .rpc('get_workspace_sync_digest')
             .then(({ data }) => {
-              if (data) writeSyncWatermark(uid, data);
+              if (data && activeUserIdRef.current === uid) writeSyncWatermark(uid, data);
             })
             .catch(() => {});
         }
@@ -716,11 +819,15 @@ export function useWorkspaceData({
         if (queueSyncError) throw queueSyncError;
         return latestOutbox.length === 0;
       } catch (error) {
-        setDbError(String(error?.message || 'Database connection failed'));
+        if (mountedRef.current && activeUserIdRef.current === uid) {
+          setDbError(String(error?.message || 'Database connection failed'));
+        }
         return false;
       } finally {
-        syncInFlightRef.current = false;
-        setIsSyncing(false);
+        if (activeUserIdRef.current === uid) {
+          syncInFlightRef.current = false;
+          if (mountedRef.current) setIsSyncing(false);
+        }
       }
     },
     [
@@ -768,7 +875,7 @@ export function useWorkspaceData({
     if (!userId) return undefined;
     let cancelled = false;
     Promise.resolve().then(() => {
-      if (cancelled) return;
+      if (cancelled || activeUserIdRef.current !== userId) return;
       if (readUserOutbox(userId).length > 0 && navigator.onLine) {
         scheduleOutboxDrain(0);
       }

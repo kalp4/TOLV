@@ -2,12 +2,14 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { webcrypto } from 'node:crypto';
 import {
+  IN_FLIGHT_LEASE_MS,
   applyOutboxOverlay,
   compactOutboxOps,
   computeNextBackoffMs,
   createOutboxOp,
   getOutboxOpToken,
   getSoonestPendingWakeupMs,
+  isLockedOp,
   isPermanentSyncError,
   pickNextReadyOp,
   readUserOutbox,
@@ -505,4 +507,125 @@ test('compactOutboxOps merges consecutive upsert_wallet edits and preserves bala
     zeroOps
   );
   assert.equal(zeroOverlaid.wallets[0].balance, 0);
+});
+
+test('isLockedOp honors active cross-tab inFlightUntil leases and compactOutboxOps does not mutate leased ops', () => {
+  const userId = 'u-lease';
+  const txId = 'tx-lease-1';
+  const now = 5_000_000;
+
+  const baseOp = createOutboxOp({
+    userId,
+    action: 'update_tx',
+    entityId: txId,
+    txId,
+    fields: { amount: 120, note: 'Tab A' },
+    balanceDeltas: [['w1', -20]]
+  });
+  const leasedOp = {
+    ...baseOp,
+    inFlightBy: 'tab-a',
+    inFlightUntil: now + IN_FLIGHT_LEASE_MS
+  };
+
+  assert.equal(isLockedOp(leasedOp, null, now), true);
+  assert.equal(isLockedOp(leasedOp, null, now + IN_FLIGHT_LEASE_MS - 1), true);
+  assert.equal(isLockedOp(leasedOp, null, now + IN_FLIGHT_LEASE_MS), false);
+  assert.equal(isLockedOp({ ...baseOp, action: 'insert_tx', parentCommitted: true }, null, now), true);
+
+  // Expired leases remain eligible for pickNextReadyOp so a crashed tab never stalls the queue
+  assert.equal(pickNextReadyOp([leasedOp], { now: now + IN_FLIGHT_LEASE_MS })?.opId, leasedOp.opId);
+
+  const tabBEdit = createOutboxOp({
+    userId,
+    action: 'update_tx',
+    entityId: txId,
+    txId,
+    fields: { amount: 150, note: 'Tab B' },
+    balanceDeltas: [['w1', -30]]
+  });
+
+  // While leased in Tab A, Tab B must append separately rather than mutating/bumping leasedOp
+  const opsWhileLeased = compactOutboxOps([leasedOp], tabBEdit, { now });
+  assert.equal(opsWhileLeased.length, 2);
+  assert.equal(opsWhileLeased[0].rev, 1);
+  assert.equal(opsWhileLeased[0].fields.amount, 120);
+  assert.equal(opsWhileLeased[1].opId, tabBEdit.opId);
+
+  // Once the lease expires, compaction can merge normally
+  const opsAfterExpiry = compactOutboxOps([leasedOp], tabBEdit, { now: now + IN_FLIGHT_LEASE_MS + 1 });
+  assert.equal(opsAfterExpiry.length, 1);
+  assert.equal(opsAfterExpiry[0].rev, 2);
+  assert.equal(opsAfterExpiry[0].fields.amount, 150);
+});
+
+test('reconcileCachedWorkspace avoids double-applying compacted update_tx delta when delete_tx is unapplied', () => {
+  const userId = 'u-reconcile';
+  const txId = 'tx-edit-del';
+
+  // Server had expense 100 on w1 (balance 1000). Edit 100 -> 150 (-50 delta).
+  const edit1 = createOutboxOp({
+    userId,
+    action: 'update_tx',
+    entityId: txId,
+    txId,
+    fields: { amount: 150 },
+    balanceDeltas: [['w1', -50]]
+  });
+  const delOp = createOutboxOp({
+    userId,
+    action: 'delete_tx',
+    entityId: txId,
+    txId,
+    reversalDeltas: [['w1', 150]]
+  });
+  const compacted = compactOutboxOps([edit1], delOp);
+  assert.equal(compacted.length, 1);
+  assert.deepEqual(compacted[0].reversalDeltas, [['w1', 100]]);
+
+  // Case 1: Cache already persisted edit1 (balance 950, appliedOutboxTokens has edit1:1) before delete persisted
+  const cacheAfterEdit = {
+    wallets: [{ id: 'w1', name: 'Cash', balance: 950 }],
+    categories: [],
+    transactions: [{ id: txId, wallet_id: 'w1', type: 'expense', amount: 150, created_at: '2026-12-01T10:00:00Z' }],
+    appliedOutboxTokens: [getOutboxOpToken(edit1)]
+  };
+  const reconciledWithAppliedEdit = reconcileCachedWorkspace(cacheAfterEdit, compacted);
+  assert.equal(reconciledWithAppliedEdit.wallets[0].balance, 1100);
+  assert.equal(reconciledWithAppliedEdit.transactions.length, 0);
+
+  // Case 2: Cache predates edit1 (balance 1000, appliedOutboxTokens empty) -> apply full net server reversal (+100)
+  const staleCacheBeforeEdit = {
+    wallets: [{ id: 'w1', name: 'Cash', balance: 1000 }],
+    categories: [],
+    transactions: [{ id: txId, wallet_id: 'w1', type: 'expense', amount: 100, created_at: '2026-12-01T10:00:00Z' }],
+    appliedOutboxTokens: []
+  };
+  const reconciledStale = reconcileCachedWorkspace(staleCacheBeforeEdit, compacted);
+  assert.equal(reconciledStale.wallets[0].balance, 1100);
+  assert.equal(reconciledStale.transactions.length, 0);
+
+  // Case 3: Multi-revision edit (rev 1 persisted -50 -> 950; rev 2 unpersisted -30 -> 920; delete +180 -> 1100)
+  const edit2 = createOutboxOp({
+    userId,
+    action: 'update_tx',
+    entityId: txId,
+    txId,
+    fields: { amount: 180 },
+    balanceDeltas: [['w1', -30]]
+  });
+  const multiEdit = compactOutboxOps([edit1], edit2);
+  const multiCompacted = compactOutboxOps(
+    multiEdit,
+    createOutboxOp({
+      userId,
+      action: 'delete_tx',
+      entityId: txId,
+      txId,
+      reversalDeltas: [['w1', 180]]
+    })
+  );
+  const reconciledPartialEdit = reconcileCachedWorkspace(cacheAfterEdit, multiCompacted);
+  assert.equal(reconciledPartialEdit.wallets[0].balance, 1100);
+  assert.equal(reconciledPartialEdit.transactions.length, 0);
 });

@@ -315,6 +315,16 @@ async function executeWithOptionalColumnFallback(runQuery, fields, optionalColum
   return runQuery(stripped);
 }
 
+async function relinkSettlementsOnServer(db, parentId, userId, relinkIds) {
+  if (!parentId || !Array.isArray(relinkIds) || relinkIds.length === 0) return;
+  const ids = [...new Set(relinkIds.filter((id) => typeof id === 'string' && id.trim().length > 0))];
+  if (ids.length === 0) return;
+  let query = db.from('transactions').update({ split_parent_id: parentId }).in('id', ids);
+  if (userId) query = query.eq('user_id', userId);
+  const { error } = await query;
+  if (error && !isMissingColumnError(error)) throw error;
+}
+
 /**
  * Executes a single unified outbox operation against Supabase.
  * Automatically prefers single-round-trip atomic SQL RPCs when installed
@@ -325,21 +335,66 @@ export async function sendOutboxOp(db, op, checkpoint = () => {}, options = {}) 
 
   if (op.action === 'insert_tx') {
     const payload = { ...op.payload, id: op.payload?.id || newEntryId() };
-    const hasStartedFallback = Boolean(op.balancesBefore || (op.appliedWallets && op.appliedWallets.length > 0));
-    if (!hasStartedFallback) {
-      const rpcRes = await tryAtomicRpc(db, 'ledger_commit_transaction', { p_tx: payload });
-      if (rpcRes.supported) return rpcRes.data;
+    const relinkIds = Array.isArray(op.relinkSettlementIds) ? op.relinkSettlementIds : [];
+    const ownerUserId = payload.user_id || op.userId;
+
+    if (op.parentCommitted) {
+      const committed = op.committedRow || payload;
+      if (relinkIds.length > 0) {
+        await relinkSettlementsOnServer(db, committed?.id || payload.id, ownerUserId, relinkIds);
+      }
+      return committed;
     }
 
-    try {
-      return await sendQueuedEntry(db, { ...op, payload }, checkpoint, { atomicRpc: atomicBalanceAdjust });
-    } catch (err) {
-      if (isMissingColumnError(err) && Object.prototype.hasOwnProperty.call(payload, 'to_amount')) {
-        const { to_amount: _omit, ...trimmed } = payload;
-        return sendQueuedEntry(db, { ...op, payload: trimmed }, checkpoint, { atomicRpc: atomicBalanceAdjust });
+    let persistedRow = null;
+    let didCommit = false;
+    const hasStartedFallback = Boolean(op.balancesBefore || (op.appliedWallets && op.appliedWallets.length > 0));
+    if (!hasStartedFallback) {
+      try {
+        const rpcRes = await tryAtomicRpc(db, 'ledger_commit_transaction', { p_tx: payload });
+        if (rpcRes.supported) {
+          persistedRow = rpcRes.data;
+          didCommit = true;
+        }
+      } catch (err) {
+        if (isMissingColumnError(err) && Object.prototype.hasOwnProperty.call(payload, 'to_amount')) {
+          const { to_amount: _omit, ...trimmed } = payload;
+          try {
+            const retryRes = await tryAtomicRpc(db, 'ledger_commit_transaction', { p_tx: trimmed });
+            if (retryRes.supported) {
+              persistedRow = retryRes.data;
+              didCommit = true;
+            }
+          } catch (retryErr) {
+            if (!isMissingColumnError(retryErr)) throw retryErr;
+          }
+        } else {
+          throw err;
+        }
       }
-      throw err;
     }
+
+    if (!didCommit) {
+      try {
+        persistedRow = await sendQueuedEntry(db, { ...op, payload }, checkpoint, { atomicRpc: atomicBalanceAdjust });
+      } catch (err) {
+        if (isMissingColumnError(err) && Object.prototype.hasOwnProperty.call(payload, 'to_amount')) {
+          const { to_amount: _omit, ...trimmed } = payload;
+          persistedRow = await sendQueuedEntry(db, { ...op, payload: trimmed }, checkpoint, {
+            atomicRpc: atomicBalanceAdjust
+          });
+        } else {
+          throw err;
+        }
+      }
+    }
+
+    if (relinkIds.length > 0) {
+      checkpoint({ ...op, payload, parentCommitted: true, committedRow: persistedRow });
+      await relinkSettlementsOnServer(db, persistedRow?.id || payload.id, ownerUserId, relinkIds);
+    }
+
+    return persistedRow;
   }
 
   if (op.action === 'update_tx') {
@@ -348,11 +403,28 @@ export async function sendOutboxOp(db, op, checkpoint = () => {}, options = {}) 
       op.updatedOnServer || op.balancesBefore || (op.appliedWallets && op.appliedWallets.length > 0)
     );
     if (!hasStartedFallback) {
-      const rpcRes = await tryAtomicRpc(db, 'ledger_update_transaction', {
-        p_id: op.txId,
-        p_fields: fields
-      });
-      if (rpcRes.supported) return rpcRes.data;
+      try {
+        const rpcRes = await tryAtomicRpc(db, 'ledger_update_transaction', {
+          p_id: op.txId,
+          p_fields: fields
+        });
+        if (rpcRes.supported) return rpcRes.data;
+      } catch (err) {
+        if (isMissingColumnError(err) && Object.prototype.hasOwnProperty.call(fields, 'to_amount')) {
+          delete fields.to_amount;
+          try {
+            const retryRes = await tryAtomicRpc(db, 'ledger_update_transaction', {
+              p_id: op.txId,
+              p_fields: fields
+            });
+            if (retryRes.supported) return retryRes.data;
+          } catch (retryErr) {
+            if (!isMissingColumnError(retryErr)) throw retryErr;
+          }
+        } else {
+          throw err;
+        }
+      }
     }
 
     const nonZeroDeltas = (op.balanceDeltas || []).filter(([, d]) => roundLedgerMoney(d) !== 0);

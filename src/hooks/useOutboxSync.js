@@ -3,6 +3,7 @@ import { supabase } from '../supabaseClient';
 import { OFFLINE_QUEUE_KEY, SYNC_CHANNEL_NAME, SYNC_OUTBOX_KEY } from '../constants';
 import { newEntryId, sendOutboxOp, walletChanges } from '../ledger';
 import {
+  IN_FLIGHT_LEASE_MS,
   compactOutboxOps,
   computeNextBackoffMs,
   createOutboxOp,
@@ -34,15 +35,39 @@ export function useOutboxSync({
     }
   });
   const outboxRef = useRef(outbox);
+  const prevUserIdRef = useRef(userId);
+  const activeUserIdRef = useRef(userId);
   const outboxActiveOpIdRef = useRef(null);
   const outboxWakeTimerRef = useRef(null);
   const flushingOutboxRef = useRef(null);
+  const pendingForceFlushRef = useRef(null);
   const tabIdRef = useRef(newEntryId());
   const syncChannelRef = useRef(null);
 
   useEffect(() => {
     outboxRef.current = outbox;
   }, [outbox]);
+
+  useEffect(() => {
+    if (prevUserIdRef.current === userId) return;
+    prevUserIdRef.current = userId;
+    activeUserIdRef.current = userId;
+    clearTimeout(outboxWakeTimerRef.current);
+    outboxWakeTimerRef.current = null;
+    outboxActiveOpIdRef.current = null;
+    flushingOutboxRef.current = null;
+    pendingForceFlushRef.current = null;
+    let nextOps = [];
+    if (userId) {
+      try {
+        nextOps = readUserOutbox(userId);
+      } catch {
+        nextOps = [];
+      }
+    }
+    outboxRef.current = nextOps;
+    setOutboxState(nextOps);
+  }, [userId]);
 
   const broadcastSyncEvent = useCallback(
     (type, extra = {}) => {
@@ -63,8 +88,10 @@ export function useOutboxSync({
     (transform) => {
       const nextUserOps = transform(readUserOutbox(userId));
       writeUserOutbox(userId, nextUserOps);
-      outboxRef.current = nextUserOps;
-      setOutboxState(nextUserOps);
+      if (activeUserIdRef.current === userId) {
+        outboxRef.current = nextUserOps;
+        setOutboxState(nextUserOps);
+      }
       return nextUserOps;
     },
     [userId]
@@ -80,7 +107,7 @@ export function useOutboxSync({
   const scheduleOutboxDrain = useCallback(
     (delayMs = 0) => {
       clearTimeout(outboxWakeTimerRef.current);
-      if (!userId || (typeof navigator !== 'undefined' && !navigator.onLine)) return;
+      if (!userId || activeUserIdRef.current !== userId || (typeof navigator !== 'undefined' && !navigator.onLine)) return;
       outboxWakeTimerRef.current = setTimeout(() => {
         flushOutboxRef.current?.();
       }, Math.max(0, delayMs));
@@ -90,21 +117,44 @@ export function useOutboxSync({
 
   const flushOutbox = useCallback(
     ({ ignoreBackoff = false, bypassUndoBuffer = false } = {}) => {
-      if (flushingOutboxRef.current) return flushingOutboxRef.current;
-      if (!userId || (typeof navigator !== 'undefined' && !navigator.onLine)) return Promise.resolve();
+      if (!userId || activeUserIdRef.current !== userId || (typeof navigator !== 'undefined' && !navigator.onLine)) {
+        return Promise.resolve();
+      }
+
+      if (ignoreBackoff || bypassUndoBuffer) {
+        const currentOps = readUserOutbox(userId);
+        if (currentOps.length > 0) {
+          mutateOutbox((ops) =>
+            ops.map((op) => ({
+              ...op,
+              ...(ignoreBackoff ? { nextAttemptAt: 0, permanentError: false } : {}),
+              ...(bypassUndoBuffer ? { notBefore: 0 } : {})
+            }))
+          );
+        }
+      }
+
+      if (flushingOutboxRef.current) {
+        if (ignoreBackoff || bypassUndoBuffer) {
+          const prev = pendingForceFlushRef.current;
+          pendingForceFlushRef.current = {
+            ignoreBackoff: Boolean(prev?.ignoreBackoff || ignoreBackoff),
+            bypassUndoBuffer: Boolean(prev?.bypassUndoBuffer || bypassUndoBuffer)
+          };
+          const runFollowUp = () => {
+            if (activeUserIdRef.current !== userId) return undefined;
+            const nextOpts = pendingForceFlushRef.current;
+            if (!nextOpts) return flushingOutboxRef.current || undefined;
+            pendingForceFlushRef.current = null;
+            return flushOutboxRef.current?.(nextOpts);
+          };
+          return flushingOutboxRef.current.then(runFollowUp, runFollowUp);
+        }
+        return flushingOutboxRef.current;
+      }
+
       const initialOps = readUserOutbox(userId);
       if (initialOps.length === 0) return Promise.resolve();
-
-      if (ignoreBackoff) {
-        mutateOutbox((ops) =>
-          ops.map((op) => ({
-            ...op,
-            nextAttemptAt: 0,
-            permanentError: false,
-            ...(bypassUndoBuffer ? { notBefore: 0 } : {})
-          }))
-        );
-      }
 
       const drain = async () => {
         const attemptedOpIds = new Set();
@@ -112,7 +162,11 @@ export function useOutboxSync({
         const blockedEntityIds = new Set();
         let firstError = null;
 
-        while (mountedRef.current && (typeof navigator === 'undefined' || navigator.onLine)) {
+        while (
+          mountedRef.current &&
+          activeUserIdRef.current === userId &&
+          (typeof navigator === 'undefined' || navigator.onLine)
+        ) {
           const opsSnapshot = readUserOutbox(userId);
           const nextOp = pickNextReadyOp(opsSnapshot, {
             now: Date.now(),
@@ -122,15 +176,28 @@ export function useOutboxSync({
           });
           if (!nextOp) break;
 
-          attemptedOpIds.add(nextOp.opId);
-          outboxActiveOpIdRef.current = nextOp.opId;
+          const leaseUntil = Date.now() + IN_FLIGHT_LEASE_MS;
+          const leasedOps = mutateOutbox((items) =>
+            items.map((item) =>
+              item.opId === nextOp.opId
+                ? { ...item, inFlightBy: tabIdRef.current, inFlightUntil: leaseUntil }
+                : item
+            )
+          );
+          const activeOp = leasedOps.find((item) => item.opId === nextOp.opId);
+          if (!activeOp) continue;
+
+          const sentRev = activeOp.rev || 1;
+          attemptedOpIds.add(activeOp.opId);
+          outboxActiveOpIdRef.current = activeOp.opId;
+          let leaseReleased = false;
           try {
             await sendOutboxOp(
               supabase,
-              nextOp,
+              activeOp,
               (checkpointed) =>
                 mutateOutbox((items) =>
-                  items.map((item) => (item.opId === nextOp.opId ? { ...item, ...checkpointed } : item))
+                  items.map((item) => (item.opId === activeOp.opId ? { ...item, ...checkpointed } : item))
                 ),
               {
                 syncThemePrefs: (snap) => syncHandlersRef.current?.syncThemePrefs?.(snap),
@@ -138,23 +205,51 @@ export function useOutboxSync({
               }
             );
 
-            const remainingOps = mutateOutbox((items) => items.filter((item) => item.opId !== nextOp.opId));
-            committedEpochRef.current += 1;
-            dataVersionRef.current += 1;
+            let sentWasSuperseded = false;
+            const remainingOps = mutateOutbox((items) => {
+              const next = [];
+              for (const item of items) {
+                if (item.opId !== activeOp.opId) {
+                  next.push(item);
+                  continue;
+                }
+                if ((item.rev || 1) > sentRev) {
+                  sentWasSuperseded = true;
+                  next.push({
+                    ...item,
+                    inFlightBy: null,
+                    inFlightUntil: 0,
+                    nextAttemptAt: 0
+                  });
+                }
+              }
+              return next;
+            });
+            leaseReleased = true;
+            if (sentWasSuperseded) {
+              attemptedOpIds.delete(activeOp.opId);
+            }
 
-            const pendingSets = getPendingEntitySets(remainingOps);
-            onOpCommittedRef.current?.(nextOp, remainingOps, pendingSets);
-            broadcastSyncEvent('outbox_updated');
+            if (activeUserIdRef.current === userId) {
+              committedEpochRef.current += 1;
+              dataVersionRef.current += 1;
+
+              const pendingSets = getPendingEntitySets(remainingOps);
+              onOpCommittedRef.current?.(activeOp, remainingOps, pendingSets);
+              broadcastSyncEvent('outbox_updated');
+            }
           } catch (error) {
             firstError ||= error;
             const permanent = isPermanentSyncError(error);
-            const nextRetry = (nextOp.retryCount || 0) + 1;
-            const backoffMs = computeNextBackoffMs(nextOp.retryCount || 0);
+            const nextRetry = (activeOp.retryCount || 0) + 1;
+            const backoffMs = computeNextBackoffMs(activeOp.retryCount || 0);
             mutateOutbox((items) =>
               items.map((item) =>
-                item.opId === nextOp.opId
+                item.opId === activeOp.opId
                   ? {
                       ...item,
+                      inFlightBy: null,
+                      inFlightUntil: 0,
                       retryCount: nextRetry,
                       nextAttemptAt: permanent ? 0 : Date.now() + backoffMs,
                       lastError: String(error?.message || 'Sync failed'),
@@ -163,45 +258,64 @@ export function useOutboxSync({
                   : item
               )
             );
-            if (nextOp.action === 'insert_tx') {
-              for (const [wid] of walletChanges(nextOp.payload || {})) blockedWalletIds.add(wid);
-              if (nextOp.payload?.id) blockedEntityIds.add(nextOp.payload.id);
-            } else if (nextOp.action === 'update_tx' || nextOp.action === 'delete_tx') {
-              const deltaList = nextOp.action === 'update_tx' ? nextOp.balanceDeltas : nextOp.reversalDeltas;
+            leaseReleased = true;
+            if (activeOp.action === 'insert_tx') {
+              for (const [wid] of walletChanges(activeOp.payload || {})) blockedWalletIds.add(wid);
+              if (activeOp.payload?.id) blockedEntityIds.add(activeOp.payload.id);
+            } else if (activeOp.action === 'update_tx' || activeOp.action === 'delete_tx') {
+              const deltaList = activeOp.action === 'update_tx' ? activeOp.balanceDeltas : activeOp.reversalDeltas;
               for (const [wid] of deltaList || []) blockedWalletIds.add(wid);
-              if (nextOp.txId) blockedEntityIds.add(nextOp.txId);
-            } else if (nextOp.action === 'patch_tx_shares') {
-              for (const u of nextOp.updates || []) if (u?.txId) blockedEntityIds.add(u.txId);
-            } else if (nextOp.action === 'upsert_wallet' || nextOp.action === 'delete_wallet') {
-              blockedWalletIds.add(nextOp.walletId);
-              blockedEntityIds.add(nextOp.walletId);
-            } else if (nextOp.action === 'upsert_category' || nextOp.action === 'delete_category') {
-              blockedEntityIds.add(nextOp.categoryId);
+              if (activeOp.txId) blockedEntityIds.add(activeOp.txId);
+            } else if (activeOp.action === 'patch_tx_shares') {
+              for (const u of activeOp.updates || []) if (u?.txId) blockedEntityIds.add(u.txId);
+            } else if (activeOp.action === 'upsert_wallet' || activeOp.action === 'delete_wallet') {
+              blockedWalletIds.add(activeOp.walletId);
+              blockedEntityIds.add(activeOp.walletId);
+            } else if (activeOp.action === 'upsert_category' || activeOp.action === 'delete_category') {
+              blockedEntityIds.add(activeOp.categoryId);
             }
-            if (permanent && mountedRef.current) {
+            if (permanent && mountedRef.current && activeUserIdRef.current === userId) {
               onPermanentErrorRef.current?.(String(error?.message || 'Unable to sync pending change'));
             }
           } finally {
-            outboxActiveOpIdRef.current = null;
+            if (!leaseReleased) {
+              try {
+                mutateOutbox((items) =>
+                  items.map((item) =>
+                    item.opId === activeOp.opId
+                      ? { ...item, inFlightBy: null, inFlightUntil: 0 }
+                      : item
+                  )
+                );
+              } catch {}
+            }
+            if (activeUserIdRef.current === userId) {
+              outboxActiveOpIdRef.current = null;
+            }
           }
         }
 
-        const leftover = readUserOutbox(userId);
-        const wakeupMs = getSoonestPendingWakeupMs(leftover);
-        if (wakeupMs !== null && mountedRef.current && (typeof navigator === 'undefined' || navigator.onLine)) {
-          scheduleOutboxDrain(wakeupMs);
+        if (activeUserIdRef.current === userId) {
+          const leftover = readUserOutbox(userId);
+          const wakeupMs = getSoonestPendingWakeupMs(leftover);
+          if (wakeupMs !== null && mountedRef.current && (typeof navigator === 'undefined' || navigator.onLine)) {
+            scheduleOutboxDrain(wakeupMs);
+          }
         }
 
         if (firstError) throw firstError;
       };
 
       const syncWork = withUserLedgerLock(drain);
-      flushingOutboxRef.current = syncWork.finally(() => {
-        outboxActiveOpIdRef.current = null;
-        flushingOutboxRef.current = null;
+      const flushPromise = syncWork.finally(() => {
+        if (flushingOutboxRef.current === flushPromise) {
+          outboxActiveOpIdRef.current = null;
+          flushingOutboxRef.current = null;
+        }
         notifySwReloadReady();
       });
-      return flushingOutboxRef.current;
+      flushingOutboxRef.current = flushPromise;
+      return flushPromise;
     },
     [
       userId,

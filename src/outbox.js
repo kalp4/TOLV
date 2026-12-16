@@ -3,6 +3,7 @@ import { roundMoney } from './analytics.js';
 import { applyChanges, insertTransactionSorted, newEntryId, sortTransactionsDesc, walletChanges } from './ledger.js';
 
 const PERMANENT_SQLSTATE_RE = /^[0-9A-Z]{5}$/;
+export const IN_FLIGHT_LEASE_MS = 45_000;
 
 function roundOutboxMoney(value) {
   return roundMoney(value, 3);
@@ -31,14 +32,16 @@ function mergeDeltaPairs(basePairs = [], extraPairs = []) {
   return [...byWallet.entries()];
 }
 
-function isLockedOp(op, activeOpId) {
+export function isLockedOp(op, activeOpId = null, now = Date.now()) {
   if (!op) return false;
   if (activeOpId && op.opId === activeOpId) return true;
+  if (Number(op.inFlightUntil) > now) return true;
   if (
     (op.action === 'insert_tx' || op.action === 'update_tx' || op.action === 'delete_tx') &&
     (op.balancesBefore ||
       op.updatedOnServer ||
       op.deletedOnServer ||
+      op.parentCommitted ||
       (Array.isArray(op.appliedWallets) && op.appliedWallets.length > 0))
   ) {
     return true;
@@ -206,13 +209,13 @@ export function getPendingEntitySets(ops = []) {
  * for the same entity so redundant server round-trips are eliminated and local cancellations
  * (e.g. create -> delete offline) never touch the network.
  */
-export function compactOutboxOps(existingOps, incomingOp, { activeOpId = null } = {}) {
+export function compactOutboxOps(existingOps, incomingOp, { activeOpId = null, now = Date.now() } = {}) {
   const ops = existingOps.map((op) => ({ ...op }));
 
   if (incomingOp.action === 'update_tx') {
     const targetId = incomingOp.txId;
     const queuedInsertIdx = ops.findIndex(
-      (op) => op.action === 'insert_tx' && op.payload?.id === targetId && !isLockedOp(op, activeOpId)
+      (op) => op.action === 'insert_tx' && op.payload?.id === targetId && !isLockedOp(op, activeOpId, now)
     );
     if (queuedInsertIdx !== -1) {
       const target = ops[queuedInsertIdx];
@@ -229,7 +232,7 @@ export function compactOutboxOps(existingOps, incomingOp, { activeOpId = null } 
     }
 
     const queuedUpdateIdx = ops.findIndex(
-      (op) => op.action === 'update_tx' && op.txId === targetId && !isLockedOp(op, activeOpId)
+      (op) => op.action === 'update_tx' && op.txId === targetId && !isLockedOp(op, activeOpId, now)
     );
     if (queuedUpdateIdx !== -1) {
       const target = ops[queuedUpdateIdx];
@@ -251,21 +254,21 @@ export function compactOutboxOps(existingOps, incomingOp, { activeOpId = null } 
         permanentError: false
       };
       // Drop any earlier queued patch_tx_shares for this txId since fields now holds the latest my_share.
-      return stripTxFromSharePatches(ops, targetId, activeOpId);
+      return stripTxFromSharePatches(ops, targetId, activeOpId, now);
     }
 
-    return [...stripTxFromSharePatches(ops, targetId, activeOpId), incomingOp];
+    return [...stripTxFromSharePatches(ops, targetId, activeOpId, now), incomingOp];
   }
 
   if (incomingOp.action === 'delete_tx') {
     const targetId = incomingOp.txId;
     const queuedInsertIdx = ops.findIndex(
-      (op) => op.action === 'insert_tx' && op.payload?.id === targetId && !isLockedOp(op, activeOpId)
+      (op) => op.action === 'insert_tx' && op.payload?.id === targetId && !isLockedOp(op, activeOpId, now)
     );
     if (queuedInsertIdx !== -1) {
       ops.splice(queuedInsertIdx, 1);
-      const cleaned = stripTxFromSharePatches(ops, targetId, activeOpId).map((op) => {
-        if (op.action === 'insert_tx' && op.payload?.split_parent_id === targetId && !isLockedOp(op, activeOpId)) {
+      const cleaned = stripTxFromSharePatches(ops, targetId, activeOpId, now).map((op) => {
+        if (op.action === 'insert_tx' && op.payload?.split_parent_id === targetId && !isLockedOp(op, activeOpId, now)) {
           return { ...op, payload: { ...op.payload, split_parent_id: null } };
         }
         return op;
@@ -273,13 +276,21 @@ export function compactOutboxOps(existingOps, incomingOp, { activeOpId = null } 
       return cleaned;
     }
 
+    const droppedUpdateOps = [];
     let droppedUpdateDeltas = [];
     let droppedUpdateOp = null;
     const remaining = [];
-    for (const op of stripTxFromSharePatches(ops, targetId, activeOpId)) {
-      if (op.action === 'update_tx' && op.txId === targetId && !isLockedOp(op, activeOpId)) {
+    for (const op of stripTxFromSharePatches(ops, targetId, activeOpId, now)) {
+      if (op.action === 'update_tx' && op.txId === targetId && !isLockedOp(op, activeOpId, now)) {
         droppedUpdateDeltas = mergeDeltaPairs(droppedUpdateDeltas, op.balanceDeltas);
-        droppedUpdateOp = op;
+        droppedUpdateOps.push(op);
+        droppedUpdateOp = droppedUpdateOp
+          ? {
+              ...op,
+              fields: { ...droppedUpdateOp.fields, ...op.fields },
+              balanceDeltas: droppedUpdateDeltas
+            }
+          : op;
         continue;
       }
       remaining.push(op);
@@ -289,7 +300,13 @@ export function compactOutboxOps(existingOps, incomingOp, { activeOpId = null } 
     remaining.push({
       ...incomingOp,
       reversalDeltas: netServerReversal,
-      ...(droppedUpdateOp ? { compactedUpdateOp: droppedUpdateOp } : {})
+      ...(droppedUpdateOp
+        ? {
+            localReversalDeltas: incomingOp.reversalDeltas,
+            compactedUpdateOp: droppedUpdateOp,
+            ...(droppedUpdateOps.length > 1 ? { compactedUpdateOps: droppedUpdateOps } : {})
+          }
+        : {})
     });
     return remaining;
   }
@@ -298,7 +315,7 @@ export function compactOutboxOps(existingOps, incomingOp, { activeOpId = null } 
     const leftover = [];
     for (const update of incomingOp.updates || []) {
       const insertIdx = ops.findIndex(
-        (op) => op.action === 'insert_tx' && op.payload?.id === update.txId && !isLockedOp(op, activeOpId)
+        (op) => op.action === 'insert_tx' && op.payload?.id === update.txId && !isLockedOp(op, activeOpId, now)
       );
       if (insertIdx !== -1) {
         const target = ops[insertIdx];
@@ -310,14 +327,21 @@ export function compactOutboxOps(existingOps, incomingOp, { activeOpId = null } 
       }
 
       const updateIdx = ops.findIndex(
-        (op) => op.action === 'update_tx' && op.txId === update.txId && !isLockedOp(op, activeOpId)
+        (op) => op.action === 'update_tx' && op.txId === update.txId && !isLockedOp(op, activeOpId, now)
       );
       if (updateIdx !== -1) {
         const target = ops[updateIdx];
+        const prevRev = target.rev || 1;
+        const nextRev = prevRev + 1;
+        const prevRevDeltas = target.revDeltas
+          ? { ...target.revDeltas }
+          : { [prevRev]: Array.isArray(target.balanceDeltas) ? target.balanceDeltas : [] };
+        prevRevDeltas[nextRev] = [];
         ops[updateIdx] = {
           ...target,
-          rev: (target.rev || 1) + 1,
-          fields: { ...target.fields, my_share: update.nextMyShare }
+          rev: nextRev,
+          fields: { ...target.fields, my_share: update.nextMyShare },
+          revDeltas: prevRevDeltas
         };
         continue;
       }
@@ -331,7 +355,7 @@ export function compactOutboxOps(existingOps, incomingOp, { activeOpId = null } 
     const existingBatchIdx = ops.findIndex(
       (op) =>
         op.action === 'patch_tx_shares' &&
-        !isLockedOp(op, activeOpId) &&
+        !isLockedOp(op, activeOpId, now) &&
         Boolean(op.notBefore) === Boolean(incomingOp.notBefore)
     );
     if (existingBatchIdx !== -1 && !incomingOp.notBefore) {
@@ -355,7 +379,7 @@ export function compactOutboxOps(existingOps, incomingOp, { activeOpId = null } 
 
   if (incomingOp.action === 'upsert_wallet') {
     const idx = ops.findIndex(
-      (op) => op.action === 'upsert_wallet' && op.walletId === incomingOp.walletId && !isLockedOp(op, activeOpId)
+      (op) => op.action === 'upsert_wallet' && op.walletId === incomingOp.walletId && !isLockedOp(op, activeOpId, now)
     );
     if (idx !== -1) {
       const target = ops[idx];
@@ -377,12 +401,12 @@ export function compactOutboxOps(existingOps, incomingOp, { activeOpId = null } 
   if (incomingOp.action === 'delete_wallet') {
     const wid = incomingOp.walletId;
     const queuedNewIdx = ops.findIndex(
-      (op) => op.action === 'upsert_wallet' && op.walletId === wid && op.isNew && !isLockedOp(op, activeOpId)
+      (op) => op.action === 'upsert_wallet' && op.walletId === wid && op.isNew && !isLockedOp(op, activeOpId, now)
     );
 
     const nextOps = [];
     for (const op of ops) {
-      if (isLockedOp(op, activeOpId)) {
+      if (isLockedOp(op, activeOpId, now)) {
         nextOps.push(op);
         continue;
       }
@@ -402,7 +426,7 @@ export function compactOutboxOps(existingOps, incomingOp, { activeOpId = null } 
 
   if (incomingOp.action === 'upsert_category') {
     const idx = ops.findIndex(
-      (op) => op.action === 'upsert_category' && op.categoryId === incomingOp.categoryId && !isLockedOp(op, activeOpId)
+      (op) => op.action === 'upsert_category' && op.categoryId === incomingOp.categoryId && !isLockedOp(op, activeOpId, now)
     );
     if (idx !== -1) {
       const target = ops[idx];
@@ -424,12 +448,12 @@ export function compactOutboxOps(existingOps, incomingOp, { activeOpId = null } 
   if (incomingOp.action === 'delete_category') {
     const cid = incomingOp.categoryId;
     const queuedNewIdx = ops.findIndex(
-      (op) => op.action === 'upsert_category' && op.categoryId === cid && op.isNew && !isLockedOp(op, activeOpId)
+      (op) => op.action === 'upsert_category' && op.categoryId === cid && op.isNew && !isLockedOp(op, activeOpId, now)
     );
 
     const nextOps = [];
     for (const op of ops) {
-      if (isLockedOp(op, activeOpId)) {
+      if (isLockedOp(op, activeOpId, now)) {
         nextOps.push(op);
         continue;
       }
@@ -450,17 +474,17 @@ export function compactOutboxOps(existingOps, incomingOp, { activeOpId = null } 
   }
 
   if (incomingOp.action === 'sync_theme_prefs' || incomingOp.action === 'sync_currency_prefs') {
-    const filtered = ops.filter((op) => !(op.action === incomingOp.action && !isLockedOp(op, activeOpId)));
+    const filtered = ops.filter((op) => !(op.action === incomingOp.action && !isLockedOp(op, activeOpId, now)));
     return [...filtered, incomingOp];
   }
 
   return [...ops, incomingOp];
 }
 
-function stripTxFromSharePatches(ops, txId, activeOpId) {
+function stripTxFromSharePatches(ops, txId, activeOpId, now = Date.now()) {
   const result = [];
   for (const op of ops) {
-    if (op.action === 'patch_tx_shares' && !isLockedOp(op, activeOpId)) {
+    if (op.action === 'patch_tx_shares' && !isLockedOp(op, activeOpId, now)) {
       const filteredUpdates = (op.updates || []).filter((u) => u.txId !== txId);
       if (filteredUpdates.length > 0) {
         result.push({ ...op, updates: filteredUpdates });
@@ -583,6 +607,14 @@ export function applyOutboxOverlay(snapshot, ops = []) {
           transactions = insertTransactionSorted(transactions, entry);
         }
       }
+      if (Array.isArray(op.relinkSettlementIds) && op.relinkSettlementIds.length > 0) {
+        const relinkSet = new Set(op.relinkSettlementIds);
+        transactions = transactions.map((tx) =>
+          tx && relinkSet.has(tx.id) && tx.split_parent_id !== txId
+            ? { ...tx, split_parent_id: txId }
+            : tx
+        );
+      }
       continue;
     }
 
@@ -654,7 +686,17 @@ export function pickNextReadyOp(ops, { now = Date.now(), attemptedOpIds = new Se
     if (op.action === 'insert_tx') {
       const touchesBlockedWallet = walletChanges(op.payload || {}).some(([wid]) => blockedWalletIds.has(wid));
       const parentId = op.payload?.split_parent_id;
-      const parentBlocked = parentId && blockedEntityIds.has(parentId);
+      const parentPendingInsert =
+        parentId &&
+        ops.some(
+          (other) =>
+            other &&
+            other.opId !== op.opId &&
+            !other.permanentError &&
+            other.action === 'insert_tx' &&
+            other.payload?.id === parentId
+        );
+      const parentBlocked = (parentId && blockedEntityIds.has(parentId)) || parentPendingInsert;
       const categoryBlocked = op.payload?.category_id && blockedEntityIds.has(op.payload.category_id);
       if (touchesBlockedWallet || parentBlocked || categoryBlocked) continue;
     } else if (op.action === 'update_tx') {
@@ -736,16 +778,49 @@ export function reconcileCachedWorkspace(cachedSnapshot, ops = []) {
     unappliedOps = ops
       .filter((op) => !appliedTokens.has(getOutboxOpToken(op)))
       .map((op) => {
-        if (op.action !== 'update_tx' || !op.revDeltas) return op;
-        const prevAppliedRev = appliedRevByOpId.get(op.opId) || 0;
-        if (prevAppliedRev <= 0) return op;
-        let incrementalDeltas = [];
-        for (const [revKey, pairs] of Object.entries(op.revDeltas)) {
-          if (Number(revKey) > prevAppliedRev && Array.isArray(pairs)) {
-            incrementalDeltas = mergeDeltaPairs(incrementalDeltas, pairs);
+        if (op.action === 'update_tx' && op.revDeltas) {
+          const prevAppliedRev = appliedRevByOpId.get(op.opId) || 0;
+          if (prevAppliedRev <= 0) return op;
+          let incrementalDeltas = [];
+          for (const [revKey, pairs] of Object.entries(op.revDeltas)) {
+            if (Number(revKey) > prevAppliedRev && Array.isArray(pairs)) {
+              incrementalDeltas = mergeDeltaPairs(incrementalDeltas, pairs);
+            }
           }
+          return { ...op, balanceDeltas: incrementalDeltas };
         }
-        return { ...op, balanceDeltas: incrementalDeltas };
+        if (op.action === 'delete_tx') {
+          const compactedUpdates = Array.isArray(op.compactedUpdateOps)
+            ? op.compactedUpdateOps
+            : op.compactedUpdateOp
+            ? [op.compactedUpdateOp]
+            : [];
+          if (compactedUpdates.length === 0) return op;
+          let alreadyAppliedDeltas = [];
+          for (const uOp of compactedUpdates) {
+            if (!uOp?.opId) continue;
+            const prevAppliedRev = appliedRevByOpId.get(uOp.opId) || 0;
+            if (prevAppliedRev <= 0) continue;
+            if (uOp.revDeltas) {
+              for (const [revKey, pairs] of Object.entries(uOp.revDeltas)) {
+                if (Number(revKey) <= prevAppliedRev && Array.isArray(pairs)) {
+                  alreadyAppliedDeltas = mergeDeltaPairs(alreadyAppliedDeltas, pairs);
+                }
+              }
+            } else if (Array.isArray(uOp.balanceDeltas)) {
+              alreadyAppliedDeltas = mergeDeltaPairs(alreadyAppliedDeltas, uOp.balanceDeltas);
+            }
+          }
+          if (alreadyAppliedDeltas.length === 0) return op;
+          return {
+            ...op,
+            reversalDeltas: mergeDeltaPairs(
+              op.reversalDeltas,
+              alreadyAppliedDeltas.map(([wid, d]) => [wid, -d])
+            )
+          };
+        }
+        return op;
       });
     const unappliedInsertIds = new Set(
       unappliedOps.filter((op) => op.action === 'insert_tx' && op.payload?.id).map((op) => op.payload.id)

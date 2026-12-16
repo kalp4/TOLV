@@ -1,7 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { webcrypto } from 'node:crypto';
-import { sendQueuedEntry, walletChanges, withPendingEntries, writeTransactionChange } from '../src/ledger.js';
+import {
+  resetRpcCapabilityCache,
+  sendOutboxOp,
+  sendQueuedEntry,
+  walletChanges,
+  withPendingEntries,
+  writeTransactionChange
+} from '../src/ledger.js';
 
 globalThis.crypto ??= webcrypto;
 
@@ -364,4 +371,213 @@ test('commitBalanceUpdates does not misclassify concurrent equal-delta writes on
   assert.equal(updateCalls, 3);
   assert.ok(walletReads >= 3);
   assert.equal(balance, 100);
+});
+
+test('sendOutboxOp executes relinkSettlementIds on atomic RPC path and skips parent re-insert when parentCommitted is true', async () => {
+  resetRpcCapabilityCache();
+  let rpcCalls = 0;
+  let relinkAttempts = 0;
+  let failRelinkOnce = true;
+  const relinkedRows = new Map([
+    ['settle-1', { id: 'settle-1', user_id: 'u1', split_parent_id: null }],
+    ['settle-2', { id: 'settle-2', user_id: 'u1', split_parent_id: null }],
+    ['other-user-settle', { id: 'other-user-settle', user_id: 'u2', split_parent_id: null }]
+  ]);
+
+  const rpcDb = {
+    async rpc(name, params) {
+      assert.equal(name, 'ledger_commit_transaction');
+      rpcCalls += 1;
+      return { data: { ...params.p_tx, created_at: '2026-12-10T10:00:00Z' }, error: null };
+    },
+    from(table) {
+      assert.equal(table, 'transactions');
+      return {
+        update: (patch) => ({
+          in: (col, ids) => ({
+            eq: async (uidCol, uid) => {
+              assert.equal(col, 'id');
+              assert.equal(uidCol, 'user_id');
+              assert.equal(uid, 'u1');
+              relinkAttempts += 1;
+              if (failRelinkOnce) {
+                failRelinkOnce = false;
+                return { error: new Error('Temporary network error') };
+              }
+              for (const id of ids) {
+                const row = relinkedRows.get(id);
+                if (row && row.user_id === uid) {
+                  row.split_parent_id = patch.split_parent_id;
+                }
+              }
+              return { error: null };
+            }
+          })
+        })
+      };
+    }
+  };
+
+  let opState = {
+    action: 'insert_tx',
+    userId: 'u1',
+    payload: {
+      id: 'parent-restored-1',
+      user_id: 'u1',
+      wallet_id: 'cash',
+      type: 'expense',
+      amount: 100,
+      my_share: 50
+    },
+    relinkSettlementIds: ['settle-1', 'settle-2', 'settle-1', '']
+  };
+  const checkpoint = (next) => {
+    opState = next;
+  };
+
+  await assert.rejects(sendOutboxOp(rpcDb, opState, checkpoint), /Temporary network error/);
+  assert.equal(rpcCalls, 1);
+  assert.equal(relinkAttempts, 1);
+  assert.equal(opState.parentCommitted, true);
+  assert.equal(opState.committedRow?.id, 'parent-restored-1');
+
+  // Retry must NOT re-insert parent, and must relink all settlements cleanly
+  const finalRow = await sendOutboxOp(rpcDb, opState, checkpoint);
+  assert.equal(finalRow.id, 'parent-restored-1');
+  assert.equal(rpcCalls, 1);
+  assert.equal(relinkAttempts, 2);
+  assert.equal(relinkedRows.get('settle-1').split_parent_id, 'parent-restored-1');
+  assert.equal(relinkedRows.get('settle-2').split_parent_id, 'parent-restored-1');
+  assert.equal(relinkedRows.get('other-user-settle').split_parent_id, null);
+});
+
+test('sendOutboxOp executes relinkSettlementIds on REST fallback path and ignores missing split_parent_id column', async () => {
+  resetRpcCapabilityCache();
+  const balances = new Map([['cash', 100]]);
+  const txs = new Map([['settle-fb-1', { id: 'settle-fb-1', user_id: 'u1', split_parent_id: null }]]);
+  let simulateMissingSplitCol = false;
+
+  const restDb = {
+    async rpc() {
+      return { data: null, error: { code: '42883', message: 'function does not exist' } };
+    },
+    from(table) {
+      if (table === 'wallets') {
+        return {
+          select: () => ({
+            in: async (_, ids) => ({
+              data: ids.map((id) => ({ id, balance: balances.get(id) })),
+              error: null
+            })
+          }),
+          update: ({ balance }) => ({
+            eq: (_, id) => ({
+              eq: (_, prev) => ({
+                select: async () => {
+                  if (balances.get(id) === prev) {
+                    balances.set(id, balance);
+                    return { data: [{ id }], error: null };
+                  }
+                  return { data: [], error: null };
+                }
+              })
+            })
+          })
+        };
+      }
+      assert.equal(table, 'transactions');
+      return {
+        upsert: (row) => ({
+          select: () => ({
+            maybeSingle: async () => {
+              txs.set(row.id, row);
+              return { data: row, error: null };
+            }
+          })
+        }),
+        update: (patch) => ({
+          in: (_, ids) => ({
+            eq: async (__, uid) => {
+              if (simulateMissingSplitCol) {
+                return { error: { code: '42703', message: 'column "split_parent_id" does not exist' } };
+              }
+              for (const id of ids) {
+                const row = txs.get(id);
+                if (row && row.user_id === uid) row.split_parent_id = patch.split_parent_id;
+              }
+              return { error: null };
+            }
+          })
+        })
+      };
+    }
+  };
+
+  let opState = {
+    action: 'insert_tx',
+    userId: 'u1',
+    payload: {
+      id: 'parent-fb-1',
+      user_id: 'u1',
+      wallet_id: 'cash',
+      type: 'expense',
+      amount: 40,
+      my_share: 20
+    },
+    relinkSettlementIds: ['settle-fb-1']
+  };
+  const row = await sendOutboxOp(restDb, opState, (next) => {
+    opState = next;
+  });
+
+  assert.equal(row.id, 'parent-fb-1');
+  assert.equal(balances.get('cash'), 60);
+  assert.equal(txs.get('settle-fb-1').split_parent_id, 'parent-fb-1');
+
+  // Legacy schema missing split_parent_id must not throw during relink
+  simulateMissingSplitCol = true;
+  const legacyRow = await sendOutboxOp(restDb, {
+    action: 'insert_tx',
+    userId: 'u1',
+    payload: {
+      id: 'parent-fb-2',
+      user_id: 'u1',
+      wallet_id: 'cash',
+      type: 'expense',
+      amount: 10
+    },
+    relinkSettlementIds: ['settle-fb-1']
+  });
+  assert.equal(legacyRow.id, 'parent-fb-2');
+  assert.equal(balances.get('cash'), 50);
+});
+
+test('sendOutboxOp strips to_amount and retries ledger_update_transaction cleanly on missing column error', async () => {
+  resetRpcCapabilityCache();
+  const seenFields = [];
+  const rpcDb = {
+    async rpc(name, params) {
+      assert.equal(name, 'ledger_update_transaction');
+      seenFields.push({ ...params.p_fields });
+      if (Object.prototype.hasOwnProperty.call(params.p_fields, 'to_amount')) {
+        return { data: null, error: { code: 'PGRST204', message: 'Could not find column to_amount' } };
+      }
+      return { data: { id: params.p_id, ...params.p_fields }, error: null };
+    },
+    from() {
+      throw new Error('Should not fall back to REST when stripped RPC succeeds');
+    }
+  };
+
+  const res = await sendOutboxOp(rpcDb, {
+    action: 'update_tx',
+    txId: 'tx-xfer-1',
+    fields: { amount: 100, to_amount: 8400, note: 'FX [recv:8400]' },
+    balanceDeltas: []
+  });
+
+  assert.equal(seenFields.length, 2);
+  assert.equal(Object.prototype.hasOwnProperty.call(seenFields[0], 'to_amount'), true);
+  assert.equal(Object.prototype.hasOwnProperty.call(seenFields[1], 'to_amount'), false);
+  assert.equal(res.note, 'FX [recv:8400]');
 });

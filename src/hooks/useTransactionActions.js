@@ -792,6 +792,19 @@ export function useTransactionActions({
         if (!txHasToAmountColumnRef.current) delete rawFields.to_amount;
         const restoredPayload = { ...rawFields, id: newEntryId() };
         try {
+          if (linkedSet.size > 0) {
+            mutateOutbox((ops) =>
+              ops.map((op) =>
+                op.action === 'insert_tx' &&
+                linkedSet.has(op.payload?.id) &&
+                !op.balancesBefore &&
+                !op.parentCommitted &&
+                !(Array.isArray(op.appliedWallets) && op.appliedWallets.length > 0)
+                  ? { ...op, payload: { ...op.payload, split_parent_id: restoredPayload.id } }
+                  : op
+              )
+            );
+          }
           enqueueOutboxOp({
             action: 'insert_tx',
             entityId: restoredPayload.id,
@@ -1505,14 +1518,16 @@ export function useTransactionActions({
           ? formatTransferNote(draft.note, isCrossTransfer ? nextReceiveAmt : null)
           : formatNoteWithSplitTag(draft.note, nextSplitWith);
 
+      const shouldSyncToAmount = Boolean(
+        txHasToAmountColumnRef.current || isCrossTransfer || originalTx.to_amount !== undefined
+      );
+
       const updatedFields = {
         amount: newAmount,
         note: nextNote,
         wallet_id: nextAccountId,
         to_wallet_id: nextDestId,
-        ...(txHasToAmountColumnRef.current
-          ? { to_amount: isCrossTransfer ? nextReceiveAmt : null }
-          : {}),
+        ...(shouldSyncToAmount ? { to_amount: isCrossTransfer ? nextReceiveAmt : null } : {}),
         category_id:
           originalTx.type === 'transfer' || isSettlementTx(originalTx)
             ? null
@@ -1524,9 +1539,7 @@ export function useTransactionActions({
       const nextTx = {
         ...originalTx,
         ...updatedFields,
-        ...(txHasToAmountColumnRef.current
-          ? { to_amount: isCrossTransfer ? nextReceiveAmt : null }
-          : {}),
+        to_amount: isCrossTransfer ? nextReceiveAmt : null,
         pendingSync: true
       };
       const balanceDeltas = new Map(walletChanges(originalTx).map(([id, amount]) => [id, -amount]));
