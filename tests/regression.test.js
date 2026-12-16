@@ -731,4 +731,23 @@ test('regression: lightweight period pulse, context splitting, modular hooks, an
     assert.ok(!src.includes('useWorkspaceState'), `${relPath} must not subscribe to useWorkspaceState()`);
     assert.ok(!src.includes('useKeypadContext'), `${relPath} must not subscribe to useKeypadContext()`);
   }
+
+  // Brand logo invariant: keep Tolv mark coloured across UI component, iOS touch clip, privacy page, and statements
+  const controlsSrc = readFileSync(new URL('../src/components/Controls.jsx', import.meta.url), 'utf8');
+  const brandLogoMatch = controlsSrc.match(/export function BrandLogo[\s\S]*?<\/svg>/);
+  assert.ok(brandLogoMatch, 'Expected BrandLogo SVG component in Controls.jsx');
+  const indexHtmlSrc = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+  const privacyHtmlSrc = readFileSync(new URL('../public/privacy.html', import.meta.url), 'utf8');
+  const statementSrc = readFileSync(new URL('../src/statement.js', import.meta.url), 'utf8');
+  for (const [label, src] of [
+    ['Controls BrandLogo', brandLogoMatch[0]],
+    ['index.html touch icon', indexHtmlSrc],
+    ['public/privacy.html logo', privacyHtmlSrc],
+    ['statement.js logo', statementSrc]
+  ]) {
+    assert.ok(
+      src.includes('#38BDF8') && src.includes('#34D399') && src.includes('#C4F042'),
+      `${label} must preserve full-color Tolv brand palette`
+    );
+  }
 });

@@ -128,49 +128,49 @@
                 context.closePath();
               }
 
-              context.fillStyle = '#111215';
+              context.fillStyle = '#111622';
               context.fillRect(0, 0, 512, 512);
 
               context.save();
               context.translate(-4, 8);
 
-              context.fillStyle = '#090A0C';
+              context.fillStyle = '#0B0F19';
               traceRoundedRect(106, 224, 316, 224, 46);
               context.fill();
 
               [
-                { x: 168, y: 146, w: 56, h: 120, color: '#52555E' },
-                { x: 240, y: 108, w: 56, h: 158, color: '#989CA6' },
-                { x: 312, y: 68, w: 56, h: 198, color: '#F4F4F0' }
+                { x: 168, y: 146, w: 56, h: 120, color: '#38BDF8' },
+                { x: 240, y: 108, w: 56, h: 158, color: '#34D399' },
+                { x: 312, y: 68, w: 56, h: 198, color: '#C4F042' }
               ].forEach(function (bar) {
                 context.fillStyle = bar.color;
                 traceRoundedRect(bar.x, bar.y, bar.w, bar.h, 14);
                 context.fill();
                 context.lineWidth = 6;
-                context.strokeStyle = '#141518';
+                context.strokeStyle = '#0B0F19';
                 context.stroke();
               });
 
-              context.fillStyle = '#E7E7E2';
+              context.fillStyle = '#DCE5F2';
               traceRoundedRect(100, 216, 316, 218, 44);
               context.fill();
               context.lineWidth = 7;
-              context.strokeStyle = '#141518';
+              context.strokeStyle = '#0B0F19';
               context.stroke();
 
-              context.fillStyle = '#1A1B20';
+              context.fillStyle = '#1B2336';
               traceRoundedRect(324, 298, 102, 64, 32);
               context.fill();
               context.lineWidth = 6;
-              context.strokeStyle = '#141518';
+              context.strokeStyle = '#0B0F19';
               context.stroke();
 
-              context.fillStyle = '#F4F4F0';
+              context.fillStyle = '#C4F042';
               context.beginPath();
               context.arc(358, 330, 13, 0, Math.PI * 2);
               context.fill();
               context.lineWidth = 4;
-              context.strokeStyle = '#141518';
+              context.strokeStyle = '#0B0F19';
               context.stroke();
 
               context.restore();
