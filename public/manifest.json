@@ -3,8 +3,8 @@
   "short_name": "Tolv",
   "start_url": "/?quickAdd=true",
   "display": "standalone",
-  "background_color": "#111215",
-  "theme_color": "#111215",
+  "background_color": "#0E0F12",
+  "theme_color": "#0E0F12",
   "orientation": "any",
   "icons": [
     {

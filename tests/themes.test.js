@@ -321,8 +321,8 @@ test('getThemeTokens and buildCssVarsForPalette expose full semantic CSS vars an
 
   const darkVars = buildCssVarsForPalette(darkTokens.palette);
   const lightVars = buildCssVarsForPalette(lightTokens.palette);
-  assert.equal(darkVars['--v-canvas'], '#111215');
-  assert.equal(lightVars['--v-canvas'], '#F3F3F1');
+  assert.equal(darkVars['--v-canvas'], '#0E0F12');
+  assert.equal(lightVars['--v-canvas'], '#F6F3EC');
   assert.equal(darkVars['--v-expense-text'], '#FB718E');
   assert.equal(lightVars['--v-expense-text'], '#C4183B');
   assert.ok(darkVars['--v-income-text'] && lightVars['--v-income-text']);
