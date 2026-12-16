@@ -22,7 +22,8 @@ export function useCurrencySync({
   broadcastSyncEvent,
   scheduleOutboxDrain,
   syncHandlersRef,
-  onSettingsCurrencyChange
+  onSettingsCurrencyChange,
+  onAuthUserUpdated
 }) {
   const [initialCurrencyPrefs] = useState(() =>
     loadCurrencyPrefs(normalizeCurrencyCode(initialSettingsCurrency || 'INR'))
@@ -71,6 +72,9 @@ export function useCurrencySync({
         }
         const [authRes, settingsRes] = await Promise.all(tasks);
         if (authRes?.error) throw authRes.error;
+        if (authRes?.data?.user) {
+          onAuthUserUpdated?.(authRes.data.user);
+        }
         if (settingsRes?.error && !isMissingColumnError(settingsRes.error)) {
           throw settingsRes.error;
         }
@@ -83,7 +87,7 @@ export function useCurrencySync({
         throw err;
       }
     },
-    [userId]
+    [userId, onAuthUserUpdated]
   );
 
   const scheduleCloudCurrencyPush = useCallback(
@@ -157,44 +161,57 @@ export function useCurrencySync({
       if (normalized === homeCurrency) return;
       setHomeCurrency(normalized);
       onSettingsCurrencyChange?.(normalized);
-      scheduleCloudCurrencyPush({ homeCurrency: normalized });
+      scheduleCloudCurrencyPush({ homeCurrency: normalized }, { immediateQueue: true });
     },
     [homeCurrency, onSettingsCurrencyChange, scheduleCloudCurrencyPush]
   );
 
   const reconcileRemoteCurrency = useCallback(
-    (authRemoteCurrency, userSettings, fetchedAccounts) => {
+    (authRemoteCurrency, userSettings, fetchedAccounts, { authUserFresh = true } = {}) => {
+      const settingsHome = userSettings?.currency
+        ? normalizeCurrencyCode(userSettings.currency, 'INR')
+        : '';
       const dbWalletCurrMap = {};
       fetchedAccounts.forEach((w) => {
-        if (w?.id && w?.currency) dbWalletCurrMap[w.id] = normalizeCurrencyCode(w.currency, 'INR');
+        if (w?.id && w?.currency) {
+          dbWalletCurrMap[w.id] = normalizeCurrencyCode(w.currency, settingsHome || 'INR');
+        }
       });
       const isForeignLocalOwner = Boolean(
         userId && currencyOwnerRef.current && currencyOwnerRef.current !== userId
       );
       const effectiveLocal = isForeignLocalOwner
         ? {
-            homeCurrency: normalizeCurrencyCode(userSettings?.currency || 'INR', 'INR'),
+            homeCurrency: settingsHome || 'INR',
             walletCurrencies: {},
             updatedAt: ''
           }
         : currencySnapshotRef.current;
 
+      const authHomeRaw =
+        authRemoteCurrency && typeof authRemoteCurrency === 'object'
+          ? authRemoteCurrency.homeCurrency
+          : '';
+      const authHome = authHomeRaw ? normalizeCurrencyCode(authHomeRaw, settingsHome || 'INR') : '';
+      const resolvedRemoteHome =
+        (!authUserFresh && settingsHome && settingsHome !== 'INR') ||
+        (!authRemoteCurrency?.updatedAt && settingsHome && settingsHome !== 'INR')
+          ? settingsHome
+          : authHome || settingsHome || 'INR';
+
       const mergedRemoteCurrency =
         authRemoteCurrency && typeof authRemoteCurrency === 'object'
           ? {
               ...authRemoteCurrency,
-              homeCurrency: normalizeCurrencyCode(
-                authRemoteCurrency.homeCurrency || userSettings?.currency || 'INR',
-                'INR'
-              ),
+              homeCurrency: resolvedRemoteHome,
               walletCurrencies: {
                 ...(authRemoteCurrency.walletCurrencies || {}),
                 ...dbWalletCurrMap
               }
             }
-          : userSettings?.currency || Object.keys(dbWalletCurrMap).length > 0
+          : settingsHome || Object.keys(dbWalletCurrMap).length > 0
           ? {
-              homeCurrency: normalizeCurrencyCode(userSettings?.currency || 'INR', 'INR'),
+              homeCurrency: settingsHome || 'INR',
               walletCurrencies: dbWalletCurrMap,
               updatedAt: effectiveLocal.updatedAt || ''
             }
@@ -214,13 +231,16 @@ export function useCurrencySync({
         if (mergedCurrPrefs.needsPush && !isForeignLocalOwner) {
           pushCurrencyPrefsNow(mergedCurrPrefs);
         }
+        return mergedCurrPrefs.homeCurrency;
       } else if (isForeignLocalOwner) {
         currencyOwnerRef.current = userId;
         currencyUpdatedAtRef.current = '';
         setHomeCurrency('INR');
         setWalletCurrencies({});
         saveCurrencyPrefs({ homeCurrency: 'INR', walletCurrencies: {}, updatedAt: '', ownerUserId: userId });
+        return 'INR';
       }
+      return effectiveLocal.homeCurrency || 'INR';
     },
     [userId, pushCurrencyPrefsNow]
   );

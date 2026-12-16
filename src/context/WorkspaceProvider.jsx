@@ -51,6 +51,7 @@ export function WorkspaceProvider({
   const onSiblingSyncRef = useRef(null);
   const onStorageKeySyncRef = useRef(null);
   const onSettingsCurrencyChangeRef = useRef(null);
+  const onAuthUserUpdatedRef = useRef(null);
   const onWalletsSyncedRef = useRef(null);
   const onDateRolloverRef = useRef(null);
 
@@ -87,6 +88,10 @@ export function WorkspaceProvider({
     onSettingsCurrencyChangeRef.current?.(normalized);
   }, []);
 
+  const onAuthUserUpdated = useCallback((updatedUser) => {
+    onAuthUserUpdatedRef.current?.(updatedUser);
+  }, []);
+
   const currencyHook = useCurrencySync({
     userId,
     initialSettingsCurrency: cachedWorkspace?.settings?.currency || 'INR',
@@ -96,7 +101,8 @@ export function WorkspaceProvider({
     broadcastSyncEvent: outboxHook.broadcastSyncEvent,
     scheduleOutboxDrain: outboxHook.scheduleOutboxDrain,
     syncHandlersRef,
-    onSettingsCurrencyChange
+    onSettingsCurrencyChange,
+    onAuthUserUpdated
   });
 
   const dataHook = useWorkspaceData({
@@ -124,6 +130,7 @@ export function WorkspaceProvider({
     flushPendingThemeTimer: themeHook.flushPendingThemeTimer,
     flushPendingCurrencyTimer: currencyHook.flushPendingCurrencyTimer,
     onSettingsCurrencyChangeRef,
+    onAuthUserUpdatedRef,
     onWalletsSyncedRef,
     onOpCommittedRef,
     onOpCommittedExtraRef,

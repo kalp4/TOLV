@@ -28,8 +28,9 @@ import {
   sanitizeCustomTheme,
   synthesizeFullPalette
 } from '../themes';
+import { getCurrencyMeta } from '../currencies';
 import { playError, playQuickChip, playSuccess, playSurprise } from '../sounds';
-import { useUiState, useWorkspaceActions } from '../hooks/useWorkspace';
+import { useLedgerState, useUiState, useWorkspaceActions } from '../hooks/useWorkspace';
 import { SegmentedControl, SelectionChip } from './Controls';
 
 const STUDIO_VIEWS = [
@@ -112,6 +113,7 @@ function ThemeVariantTile({
   palette,
   modeLabel,
   modeIcon,
+  currencySymbol = '₹',
   isSignatureDark = false,
   isSignatureLight = false,
   isSelectedVariant = false,
@@ -163,10 +165,10 @@ function ThemeVariantTile({
       >
         <div className="flex items-center justify-between gap-1">
           <span className="text-[10px] font-display font-bold tabular-nums truncate" style={{ color: resolved.textPrimary }}>
-            ₹12k
+            {currencySymbol}12k
           </span>
           <span className="text-[9px] font-display font-bold tabular-nums truncate" style={{ color: resolved.expenseText }}>
-            -₹420
+            -{currencySymbol}420
           </span>
         </div>
         <div className="flex items-center justify-between gap-1">
@@ -190,7 +192,7 @@ function ThemeVariantTile({
   );
 }
 
-function ThemeFullPreview({ palette, isSignatureLight = false, isSignatureDark = false }) {
+function ThemeFullPreview({ palette, currencySymbol = '₹', isSignatureLight = false, isSignatureDark = false }) {
   const resolved = useMemo(
     () => synthesizeFullPalette(palette, { isSignatureLight, isSignatureDark }),
     [palette, isSignatureLight, isSignatureDark]
@@ -212,7 +214,7 @@ function ThemeFullPreview({ palette, isSignatureLight = false, isSignatureDark =
             style={{ backgroundColor: resolved.accent, borderColor: resolved.outline }}
           />
           <span className="text-xs font-display font-bold truncate" style={{ color: resolved.textPrimary }}>
-            ₹24,850
+            {currencySymbol}24,850
           </span>
         </div>
         <span
@@ -244,7 +246,7 @@ function ThemeFullPreview({ palette, isSignatureLight = false, isSignatureDark =
             <Utensils className="w-2.5 h-2.5 shrink-0" aria-hidden="true" />
           </span>
           <span className="text-xs font-display font-bold tabular-nums" style={{ color: resolved.expenseText }}>
-            -₹420
+            -{currencySymbol}420
           </span>
         </div>
 
@@ -393,7 +395,9 @@ const SURFACE_DEPTH_OPTIONS = [
 
 export function ThemesTab(props = {}) {
   const wsState = useUiState();
+  const wsLedger = useLedgerState();
   const wsActions = useWorkspaceActions();
+  const homeCurrencySymbol = getCurrencyMeta(props.homeCurrency ?? wsLedger?.homeCurrency ?? 'INR').symbol;
 
   const theme = props.theme ?? wsState.theme;
   const tabTransitionClass = props.tabTransitionClass ?? wsState.tabTransitionClass;
@@ -895,6 +899,7 @@ export function ThemesTab(props = {}) {
                             palette={item.dark}
                             modeLabel="Dark"
                             modeIcon={<Moon className="w-3 h-3 shrink-0" aria-hidden="true" />}
+                            currencySymbol={homeCurrencySymbol}
                             isSelectedVariant={isFamilyActive && resolvedMode === 'dark'}
                             onClick={() => {
                               playQuickChip();
@@ -905,6 +910,7 @@ export function ThemesTab(props = {}) {
                             palette={item.light}
                             modeLabel="Light"
                             modeIcon={<Sun className="w-3 h-3 shrink-0" aria-hidden="true" />}
+                            currencySymbol={homeCurrencySymbol}
                             isSelectedVariant={isFamilyActive && resolvedMode === 'light'}
                             onClick={() => {
                               playQuickChip();
@@ -1018,6 +1024,7 @@ export function ThemesTab(props = {}) {
                             palette={preset.dark}
                             modeLabel="Dark"
                             modeIcon={<Moon className="w-3 h-3 shrink-0" aria-hidden="true" />}
+                            currencySymbol={homeCurrencySymbol}
                             isSignatureDark={isSignature}
                             isSelectedVariant={isFamilyActive && resolvedMode === 'dark'}
                             onClick={() => {
@@ -1029,6 +1036,7 @@ export function ThemesTab(props = {}) {
                             palette={preset.light}
                             modeLabel="Light"
                             modeIcon={<Sun className="w-3 h-3 shrink-0" aria-hidden="true" />}
+                            currencySymbol={homeCurrencySymbol}
                             isSignatureLight={isSignature}
                             isSelectedVariant={isFamilyActive && resolvedMode === 'light'}
                             onClick={() => {
@@ -1138,7 +1146,7 @@ export function ThemesTab(props = {}) {
                   onChange={(nextVariant) => setDraft((prev) => ({ ...prev, activeVariant: nextVariant }))}
                 />
 
-                <ThemeFullPreview palette={activeDraftPalette} />
+                <ThemeFullPreview palette={activeDraftPalette} currencySymbol={homeCurrencySymbol} />
 
                 {/* Both Variants Quick Strip + Opposite Auto-Sync */}
                 <div className="grid grid-cols-2 gap-2 pt-0.5">
@@ -1146,6 +1154,7 @@ export function ThemesTab(props = {}) {
                     palette={draft.dark}
                     modeLabel="Dark"
                     modeIcon={<Moon className="w-3 h-3 shrink-0" aria-hidden="true" />}
+                    currencySymbol={homeCurrencySymbol}
                     isSelectedVariant={draft.activeVariant === 'dark'}
                     onClick={() => {
                       playQuickChip();
@@ -1156,6 +1165,7 @@ export function ThemesTab(props = {}) {
                     palette={draft.light}
                     modeLabel="Light"
                     modeIcon={<Sun className="w-3 h-3 shrink-0" aria-hidden="true" />}
+                    currencySymbol={homeCurrencySymbol}
                     isSelectedVariant={draft.activeVariant === 'light'}
                     onClick={() => {
                       playQuickChip();

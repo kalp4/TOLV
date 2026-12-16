@@ -247,3 +247,54 @@ test('default quick currencies are INR, USD, EUR, GHS and CurrencyPicker exposes
   assert.equal(controlsSrc.includes('<span>Other</span>'), false);
   assert.equal(controlsSrc.includes('<span>All</span>'), false);
 });
+
+test('multi-currency totals convert into selected homeCurrency without forcing INR conversion on single-currency or foreign users', () => {
+  const nowIso = new Date().toISOString();
+  const categories = [{ id: 'c-food', name: 'Food', type: 'expense', icon: 'utensils' }];
+  const singleForeignWallet = [{ id: 'w-usd', name: 'Chase', balance: 500, currency: 'USD' }];
+  const singleResult = computeAnalytics({
+    transactions: [],
+    categories,
+    wallets: singleForeignWallet,
+    analyticsRange: 'month',
+    homeCurrency: 'EUR',
+    resolveTxCategory: () => ({ category: null, cleanNote: '' })
+  });
+  assert.equal(singleResult.availableCurrencies.length, 1);
+  assert.equal(singleResult.activeCurrency, 'USD');
+
+  const multiWallets = [
+    { id: 'w-usd', name: 'Chase', balance: 100, currency: 'USD' },
+    { id: 'w-ghs', name: 'MoMo', balance: 155, currency: 'GHS' }
+  ];
+  const multiResult = computeAnalytics({
+    transactions: [],
+    categories,
+    wallets: multiWallets,
+    analyticsRange: 'month',
+    homeCurrency: 'EUR',
+    resolveTxCategory: () => ({ category: null, cleanNote: '' })
+  });
+  assert.equal(multiResult.availableCurrencies.length, 2);
+  assert.equal(multiResult.homeCurrency, 'EUR');
+  const combinedEur = multiResult.availableCurrencies.reduce(
+    (sum, c) => sum + convertCurrencyAmount(c.balance, c.code, 'EUR', DEFAULT_RATES_USD),
+    0
+  );
+  // 100 USD + 155 GHS (~10 USD) = ~110 USD -> ~101.09 EUR (never converted to INR)
+  assert.ok(combinedEur > 95 && combinedEur < 110);
+
+  const insightsTabSrc = readFileSync(new URL('../src/components/InsightsTab.jsx', import.meta.url), 'utf8');
+  assert.ok(insightsTabSrc.includes('const hasMultipleCurrencies = currencyList.length > 1;'));
+
+  const insightsControlsSrc = readFileSync(new URL('../src/components/insights/InsightsControls.jsx', import.meta.url), 'utf8');
+  assert.ok(insightsControlsSrc.includes('availableCurrencies.length > 1 && hasMultipleCurrencies'));
+  assert.equal(insightsControlsSrc.includes('availableCurrencies.length > 1 || hasMultipleCurrencies'), false);
+
+  const currencySyncSrc = readFileSync(new URL('../src/hooks/useCurrencySync.js', import.meta.url), 'utf8');
+  assert.ok(currencySyncSrc.includes('scheduleCloudCurrencyPush({ homeCurrency: normalized }, { immediateQueue: true })'));
+
+  const themesTabSrc = readFileSync(new URL('../src/components/ThemesTab.jsx', import.meta.url), 'utf8');
+  assert.equal(themesTabSrc.includes('₹12k'), false);
+  assert.equal(themesTabSrc.includes('₹24,850'), false);
+});

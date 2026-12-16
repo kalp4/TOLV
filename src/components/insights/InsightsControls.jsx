@@ -82,13 +82,16 @@ export function InsightsControls({
   const [showConverter, setShowConverter] = useState(false);
 
   const effectiveRates = fxRates || DEFAULT_RATES_USD;
-  const [converterFrom, setConverterFrom] = useState(() => {
-    const startActive = normalizeCurrencyCode(activeCurrency || homeCurrency, 'INR');
-    const startHome = normalizeCurrencyCode(homeCurrency, 'INR');
-    if (startActive !== startHome) return startActive;
-    return startHome === 'USD' ? 'EUR' : 'USD';
+  const normalizedHome = normalizeCurrencyCode(homeCurrency, 'INR');
+  const [converterFromState, setConverterFrom] = useState(() => {
+    const startActive = normalizeCurrencyCode(activeCurrency || normalizedHome, normalizedHome);
+    if (startActive !== normalizedHome) return startActive;
+    return normalizedHome === 'USD' ? 'EUR' : 'USD';
   });
-  const [converterTo, setConverterTo] = useState(() => normalizeCurrencyCode(homeCurrency, 'INR'));
+  const [converterToState, setConverterTo] = useState(null);
+  const converterTo = converterToState?.baseHome === normalizedHome ? converterToState.code : normalizedHome;
+  const converterFrom =
+    converterFromState === converterTo ? (converterTo === 'USD' ? 'EUR' : 'USD') : converterFromState;
   const [converterEditSide, setConverterEditSide] = useState('from');
   const [converterRawAmount, setConverterRawAmount] = useState('100');
   const [converterPickerSide, setConverterPickerSide] = useState(null);
@@ -139,11 +142,11 @@ export function InsightsControls({
   const handleSelectConverterCurrency = (pickedCode) => {
     const nextCode = normalizeCurrencyCode(pickedCode, converterTo);
     if (converterPickerSide === 'from') {
-      if (nextCode === converterTo) setConverterTo(converterFrom);
+      if (nextCode === converterTo) setConverterTo({ baseHome: normalizedHome, code: converterFrom });
       setConverterFrom(nextCode);
     } else if (converterPickerSide === 'to') {
       if (nextCode === converterFrom) setConverterFrom(converterTo);
-      setConverterTo(nextCode);
+      setConverterTo({ baseHome: normalizedHome, code: nextCode });
     }
     setConverterPickerSide(null);
   };
@@ -151,7 +154,7 @@ export function InsightsControls({
   const handleSwapConverter = () => {
     playQuickChip();
     setConverterFrom(converterTo);
-    setConverterTo(converterFrom);
+    setConverterTo({ baseHome: normalizedHome, code: converterFrom });
     setConverterPickerSide(null);
   };
 
@@ -256,7 +259,7 @@ export function InsightsControls({
               )}
             </button>
 
-            {(availableCurrencies.length > 1 || hasMultipleCurrencies) && (
+            {(availableCurrencies.length > 1 && hasMultipleCurrencies) && (
               <button
                 type="button"
                 aria-expanded={showHomeBreakdown}
@@ -432,7 +435,7 @@ export function InsightsControls({
           </div>
         )}
 
-        {showHomeBreakdown && (availableCurrencies.length > 1 || hasMultipleCurrencies) && (
+        {showHomeBreakdown && availableCurrencies.length > 1 && hasMultipleCurrencies && (
           <div className={`p-3 rounded-2xl space-y-2 max-h-[45dvh] overflow-y-auto custom-scroll animate-tab ${theme.cardSubtle}`}>
             <div className="flex items-center justify-between gap-2 flex-wrap text-[11px]">
               <span className={`font-display font-bold ${theme.textPrimary}`}>

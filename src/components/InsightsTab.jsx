@@ -98,7 +98,7 @@ export function InsightsTab(props = {}) {
   const homeCurrencyMeta = getCurrencyMeta(homeCurrency);
   const availableCurrencies = analyticsData?.availableCurrencies;
   const currencyList = useMemo(() => availableCurrencies || [], [availableCurrencies]);
-  const hasMultipleCurrencies = currencyList.length > 1 || activeCurrency !== homeCurrencyMeta.code;
+  const hasMultipleCurrencies = currencyList.length > 1;
 
   const formatAmount = (value, options = { maximumFractionDigits: 0 }, code = activeCurrency) => {
     const symbol = getCurrencyMeta(code).symbol;

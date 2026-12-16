@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { supabase } from '../supabaseClient';
 import { DEFAULT_ACCOUNTS_TEMPLATE, DEFAULT_CATEGORIES_TEMPLATE, SEEDED_KEY_PREFIX } from '../constants';
-import { enrichAccountsWithCurrency } from '../currencies';
+import { enrichAccountsWithCurrency, loadCurrencyPrefs, normalizeCurrencyCode } from '../currencies';
 import {
   cleanCategoryString,
   findMatchingCategoryObj,
@@ -72,8 +72,12 @@ function loadUserSwitchSnapshot(uid) {
     userOps = [];
   }
   const reconciled = reconcileCachedWorkspace(userHot, userOps);
+  const localPrefs = loadCurrencyPrefs();
   return {
-    settings: userHot?.settings || { ...DEFAULT_SETTINGS },
+    settings: userHot?.settings || {
+      ...DEFAULT_SETTINGS,
+      currency: localPrefs.homeCurrency || DEFAULT_SETTINGS.currency
+    },
     wallets: reconciled.wallets,
     categories: reconciled.categories,
     transactions: reconciled.transactions,
@@ -107,6 +111,7 @@ export function useWorkspaceData({
   flushPendingThemeTimer,
   flushPendingCurrencyTimer,
   onSettingsCurrencyChangeRef,
+  onAuthUserUpdatedRef,
   onWalletsSyncedRef,
   onOpCommittedRef,
   onOpCommittedExtraRef,
@@ -116,7 +121,11 @@ export function useWorkspaceData({
   onDateRolloverRef
 }) {
   const [settings, setSettings] = useState(
-    cachedWorkspace?.settings || { ...DEFAULT_SETTINGS }
+    () =>
+      cachedWorkspace?.settings || {
+        ...DEFAULT_SETTINGS,
+        currency: loadCurrencyPrefs().homeCurrency || DEFAULT_SETTINGS.currency
+      }
   );
   const [initialLedger] = useState(() => reconcileCachedWorkspace(cachedWorkspace, outbox));
   const [rawAccounts, setAccounts] = useState(initialLedger.wallets);
@@ -145,6 +154,7 @@ export function useWorkspaceData({
   const txHasToAmountColumnRef = useRef(false);
   const latestSnapshotRef = useRef(null);
   const sessionUserRef = useRef(session?.user || null);
+  const homeCurrencyRef = useRef(homeCurrency);
   const activeAccountsRef = useRef(accounts);
   const activeCategoriesRef = useRef(categories);
   const activeTransactionsRef = useRef(transactions);
@@ -158,6 +168,10 @@ export function useWorkspaceData({
   useEffect(() => {
     sessionUserRef.current = session?.user || null;
   }, [session?.user]);
+
+  useEffect(() => {
+    homeCurrencyRef.current = homeCurrency;
+  }, [homeCurrency]);
 
   useEffect(() => {
     activeAccountsRef.current = accounts;
@@ -175,6 +189,15 @@ export function useWorkspaceData({
     onSettingsCurrencyChangeRef.current = (normalized) => {
       setSettings((prev) => ({ ...prev, currency: normalized }));
     };
+
+    if (onAuthUserUpdatedRef) {
+      onAuthUserUpdatedRef.current = (updatedUser) => {
+        if (updatedUser) {
+          sessionUserRef.current = updatedUser;
+          lastAuthCheckAtRef.current = Date.now();
+        }
+      };
+    }
 
     onStorageKeySyncRef.current = (event) =>
       Boolean(handleThemeStorageEvent(event) || handleCurrencyStorageEvent(event));
@@ -231,6 +254,7 @@ export function useWorkspaceData({
     handleCurrencyStorageEvent,
     setThemeSyncStatus,
     onSettingsCurrencyChangeRef,
+    onAuthUserUpdatedRef,
     onStorageKeySyncRef,
     onSiblingSyncRef,
     onOpCommittedRef,
@@ -658,7 +682,7 @@ export function useWorkspaceData({
         if (!userSettings) {
           const { data: created, error: insertError } = await supabase
             .from('user_settings')
-            .upsert([{ user_id: uid, currency: '₹' }], {
+            .upsert([{ user_id: uid, currency: normalizeCurrencyCode(homeCurrencyRef.current, 'INR') }], {
               onConflict: 'user_id',
               ignoreDuplicates: true
             })
@@ -766,14 +790,12 @@ export function useWorkspaceData({
                 () => {}
               );
           }
-          setSettings({
-            currency: userSettings.currency || '₹',
-            shortcut_token: userSettings.shortcut_token || ''
-          });
-          userSettingsHasThemePrefsRef.current = Object.prototype.hasOwnProperty.call(
-            userSettings,
-            'theme_prefs'
-          );
+          if (userSettings) {
+            userSettingsHasThemePrefsRef.current = Object.prototype.hasOwnProperty.call(
+              userSettings,
+              'theme_prefs'
+            );
+          }
         }
         walletsHasCurrencyColumnRef.current = fetchedAccounts.some((w) =>
           Object.prototype.hasOwnProperty.call(w, 'currency')
@@ -782,11 +804,18 @@ export function useWorkspaceData({
           Object.prototype.hasOwnProperty.call(tx, 'to_amount')
         );
 
-        reconcileRemoteCurrency(
+        const reconciledHome = reconcileRemoteCurrency(
           authUserRes?.data?.user?.user_metadata?.Tolv_currency_prefs,
           userSettings,
-          fetchedAccounts
+          fetchedAccounts,
+          { authUserFresh: needAuthUser }
         );
+        if (userSettings) {
+          setSettings({
+            currency: reconciledHome || userSettings.currency || '₹',
+            shortcut_token: userSettings.shortcut_token || ''
+          });
+        }
         reconcileRemoteTheme(
           authUserRes?.data?.user?.user_metadata?.Tolv_theme_prefs,
           userSettings?.theme_prefs
