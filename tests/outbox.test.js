@@ -447,3 +447,62 @@ test('sendOutboxOp prefers single-RTT atomic RPCs when installed and falls back 
   assert.ok(walletPayloadsSeen.some((p) => Object.prototype.hasOwnProperty.call(p, 'currency')));
   assert.ok(walletPayloadsSeen.some((p) => p.name === 'Bank' && !Object.prototype.hasOwnProperty.call(p, 'currency')));
 });
+
+test('compactOutboxOps merges consecutive upsert_wallet edits and preserves balance updates on overlay', () => {
+  let ops = [];
+  ops = compactOutboxOps(
+    ops,
+    createOutboxOp({
+      userId: 'u1',
+      action: 'upsert_wallet',
+      walletId: 'w1',
+      isNew: false,
+      fields: { name: 'Cash', balance: 1590, currency: 'INR' }
+    })
+  );
+  ops = compactOutboxOps(
+    ops,
+    createOutboxOp({
+      userId: 'u1',
+      action: 'upsert_wallet',
+      walletId: 'w1',
+      isNew: false,
+      fields: { name: 'Cash', color: '#9B7EDE' }
+    })
+  );
+  assert.equal(ops.length, 1);
+  assert.equal(ops[0].fields.balance, 1590);
+  assert.equal(ops[0].fields.color, '#9B7EDE');
+
+  const overlaid = applyOutboxOverlay(
+    {
+      wallets: [{ id: 'w1', name: 'Wallet', balance: 2178, currency: 'INR' }],
+      categories: [],
+      transactions: []
+    },
+    ops
+  );
+  assert.equal(overlaid.wallets[0].balance, 1590);
+  assert.equal(overlaid.wallets[0].pendingSync, true);
+
+  // Explicit reset to zero balance persists cleanly
+  const zeroOps = compactOutboxOps(
+    ops,
+    createOutboxOp({
+      userId: 'u1',
+      action: 'upsert_wallet',
+      walletId: 'w1',
+      isNew: false,
+      fields: { name: 'Cash', balance: 0, currency: 'INR' }
+    })
+  );
+  const zeroOverlaid = applyOutboxOverlay(
+    {
+      wallets: [{ id: 'w1', name: 'Wallet', balance: 1590, currency: 'INR' }],
+      categories: [],
+      transactions: []
+    },
+    zeroOps
+  );
+  assert.equal(zeroOverlaid.wallets[0].balance, 0);
+});

@@ -33,7 +33,7 @@ import {
   writeSyncWatermark
 } from './workspaceHelpers';
 
-const FOCUS_REFETCH_COOLDOWN_MS = 180000;
+const FOCUS_REFETCH_COOLDOWN_MS = 15000;
 const FULL_SYNC_INTERVAL_MS = 30 * 60000;
 const AUTH_USER_REFRESH_COOLDOWN_MS = 15 * 60000;
 const COLD_BOOT_PAGE_SIZE = 400;

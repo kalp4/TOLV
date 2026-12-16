@@ -80,6 +80,7 @@ export function AccountModal(props = {}) {
   const [accountType, setAccountType] = useState(account?.type || 'UPI / Wallet');
   const [currency, setCurrency] = useState(() => normalizeCurrencyCode(account?.currency || homeCurrency, 'INR'));
   const [balanceInput, setBalanceInput] = useState(isEditing ? String(account.balance ?? 0) : '');
+  const [balanceError, setBalanceError] = useState('');
   const [color, setColor] = useState(account?.color || ACCOUNT_COLORS[0]);
   const [icon, setIcon] = useState(account?.icon || 'credit-card');
 
@@ -88,14 +89,28 @@ export function AccountModal(props = {}) {
     : [accountType, ...ACCOUNT_TYPES].filter(Boolean);
   const activeCurrencyMeta = getCurrencyMeta(currency);
 
+  const parseCleanBalance = (raw) => {
+    const rawStr = String(raw ?? '').trim();
+    if (!rawStr) return isEditing ? NaN : 0;
+    const cleaned = rawStr.replace(/[,\s]/g, '').replace(activeCurrencyMeta.symbol, '');
+    if (!/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)$/.test(cleaned)) return NaN;
+    const numeric = Number(cleaned);
+    return Number.isFinite(numeric) ? roundForCurrency(numeric, currency) : NaN;
+  };
+
   const handleSubmit = (event) => {
     event.preventDefault();
     if (!name.trim()) return;
+    const parsedBalance = parseCleanBalance(balanceInput);
+    if (!Number.isFinite(parsedBalance)) {
+      setBalanceError('Enter a valid balance amount (use 0 for zero).');
+      return;
+    }
+    setBalanceError('');
     const fields = { name: name.trim(), type: accountType, currency, color, icon: icon || 'credit-card' };
-    const parsedBalance = roundForCurrency(parseFloat(balanceInput) || 0, currency);
-    const inputModified = balanceInput !== String(account?.balance ?? 0);
+    const inputModified = balanceInput.trim() !== String(account?.balance ?? 0);
     // Preserve concurrent balance mutations when only metadata (name/color/icon) changes.
-    if (!isEditing || ((inputModified || currency !== account?.currency) && parsedBalance !== initialBalance)) {
+    if (!isEditing || parsedBalance !== initialBalance || (inputModified && parsedBalance !== Number(account?.balance ?? 0))) {
       fields.balance = parsedBalance;
     }
     onSave(fields, account?.id || null);
@@ -132,13 +147,23 @@ export function AccountModal(props = {}) {
             Balance ({activeCurrencyMeta.symbol})
           </label>
           <input
-            type="number"
-            step={getCurrencyStep(activeCurrencyMeta.decimals)}
+            type="text"
+            inputMode="decimal"
+            aria-label={`Balance (${activeCurrencyMeta.symbol})`}
+            aria-invalid={Boolean(balanceError)}
             placeholder={activeCurrencyMeta.decimals === 0 ? '0' : activeCurrencyMeta.decimals === 3 ? '0.000' : '0.00'}
             value={balanceInput}
-            onChange={(e) => setBalanceInput(e.target.value)}
+            onChange={(e) => {
+              setBalanceInput(e.target.value);
+              if (balanceError) setBalanceError('');
+            }}
             className={`w-full min-w-0 h-11 rounded-2xl px-3.5 py-2.5 text-[16px] leading-snug font-semibold tabular-nums focus:outline-none ${theme.input}`}
           />
+          {balanceError && (
+            <p role="alert" className={`text-[11px] font-semibold leading-snug ${theme.expenseText}`}>
+              {balanceError}
+            </p>
+          )}
         </div>
       </div>
 
@@ -192,7 +217,10 @@ export function AccountModal(props = {}) {
       <ColorSwatchPicker theme={theme} colors={ACCOUNT_COLORS} value={color} onChange={setColor} />
       <IconPicker selectedIcon={icon} onSelectIcon={setIcon} theme={theme} defaultGroup="Money" />
 
-      <div className="flex items-center gap-2 pt-1">
+      <div
+        style={{ backgroundColor: 'var(--v-surface)' }}
+        className={`sticky -bottom-5 z-20 -mx-5 px-5 pt-3 pb-5 flex items-center gap-2 border-t border-dashed ${theme.divider}`}
+      >
         {isEditing && (
           <button
             type="button"
