@@ -19,5 +19,46 @@
       "type": "image/svg+xml",
       "purpose": "any"
     }
+  ],
+  "shortcuts": [
+    {
+      "name": "Log Expense",
+      "short_name": "Expense",
+      "description": "Open Tolv directly to log a new expense",
+      "url": "/?quickAdd=true&type=expense",
+      "icons": [
+        {
+          "src": "/logo.png",
+          "sizes": "512x512",
+          "type": "image/png"
+        }
+      ]
+    },
+    {
+      "name": "Log Income",
+      "short_name": "Income",
+      "description": "Open Tolv directly to log new income",
+      "url": "/?quickAdd=true&type=income",
+      "icons": [
+        {
+          "src": "/logo.png",
+          "sizes": "512x512",
+          "type": "image/png"
+        }
+      ]
+    },
+    {
+      "name": "Split Expense",
+      "short_name": "Split",
+      "description": "Open Tolv directly to log a split or reimbursable expense",
+      "url": "/?quickAdd=true&type=expense&split=1",
+      "icons": [
+        {
+          "src": "/logo.png",
+          "sizes": "512x512",
+          "type": "image/png"
+        }
+      ]
+    }
   ]
 }

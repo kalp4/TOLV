@@ -236,7 +236,7 @@ function WorkspaceShell() {
     pad: { title: 'Keypad', subtitle: 'Type digits on your keyboard · Enter to save' },
     wallets: { title: 'Accounts', subtitle: `${accounts.length} wallets · ${matchingTransactions.length} entries` },
     analytics: { title: 'Insights', subtitle: analyticsWindowLabel },
-    settings: { title: 'Settings', subtitle: 'iOS Shortcut setup, categories & preferences' },
+    settings: { title: 'Settings', subtitle: 'Shortcut setup, categories & preferences' },
     themes: { title: 'Theme Studio', subtitle: 'Select curated palettes or design your own custom theme' }
   }[activeTab] || { title: 'Tolv', subtitle: '' };
 

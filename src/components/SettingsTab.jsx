@@ -1,6 +1,11 @@
-import React, { useMemo, useState } from 'react';
-import { ChevronRight, RotateCw, Volume2, VolumeX, X } from 'lucide-react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { ChevronRight, Download, ExternalLink, RotateCw, Volume2, VolumeX, X } from 'lucide-react';
 import { SHARED_ICLOUD_SHORTCUT_URL, getContrastInkColor } from '../constants';
+import {
+  HTTP_SHORTCUTS_PLAY_URL,
+  detectShortcutPlatform,
+  downloadHttpShortcutsConfig
+} from '../androidShortcut';
 import { supabase } from '../supabaseClient';
 import { formatCurrencyAmount, getCurrencyMeta } from '../currencies';
 import { computeCurrentMonthCatTotals, getCategoryAccentColor } from '../analytics';
@@ -41,6 +46,11 @@ const SOUND_OPTIONS = [
 const SETTINGS_SECTIONS = [
   { id: 'shortcut', label: 'Shortcut Setup' },
   { id: 'budgets', label: 'Categories' }
+];
+
+const SHORTCUT_PLATFORM_OPTIONS = [
+  { id: 'ios', label: 'iOS' },
+  { id: 'android', label: 'Android' }
 ];
 
 export function SettingsTab(props = {}) {
@@ -108,7 +118,31 @@ export function SettingsTab(props = {}) {
   const onSignOut = props.onSignOut ?? wsActions?.handleSignOut;
   const [homeCurrencyExpanded, setHomeCurrencyExpanded] = useState(false);
   const [shortcutCheck, setShortcutCheck] = useState({ status: 'idle', message: '' });
+  const [shortcutPlatform, setShortcutPlatform] = useState(() => detectShortcutPlatform());
+  const [androidConfigDownloaded, setAndroidConfigDownloaded] = useState(false);
+  const androidDownloadTimerRef = useRef(null);
   const homeCurrencyMeta = getCurrencyMeta(homeCurrency);
+
+  useEffect(() => {
+    return () => {
+      clearTimeout(androidDownloadTimerRef.current);
+    };
+  }, []);
+
+  const handleDownloadAndroidShortcut = () => {
+    if (!shortcutEndpointUrl || !settings?.shortcut_token) return;
+    playQuickChip();
+    const ok = downloadHttpShortcutsConfig({
+      endpointUrl: shortcutEndpointUrl,
+      token: settings.shortcut_token
+    });
+    if (!ok) return;
+    setAndroidConfigDownloaded(true);
+    clearTimeout(androidDownloadTimerRef.current);
+    androidDownloadTimerRef.current = setTimeout(() => {
+      setAndroidConfigDownloaded(false);
+    }, 3000);
+  };
 
   const formatShortcutErrorHint = (detail, status, diagnostics = null) => {
     const rawDetail = String(detail || `HTTP ${status}`);
@@ -212,6 +246,38 @@ export function SettingsTab(props = {}) {
       setShortcutCheck({ status: 'error', message: err?.message || 'Unable to reach /api/shortcut' });
     }
   };
+
+  const renderConnectionTestRow = (leadingAction = null) => (
+    <div className="flex flex-wrap items-center justify-between gap-2">
+      <div className="flex flex-wrap items-center gap-2">
+        {leadingAction}
+        <button
+          type="button"
+          disabled={shortcutCheck.status === 'testing' || !personalShortcutUrl}
+          onClick={handleTestShortcutUrl}
+          className={`px-3 py-1.5 rounded-full text-[11px] font-display font-bold shrink-0 tactile-press ${theme.pillIdle} ${
+            !personalShortcutUrl ? 'opacity-60' : ''
+          }`}
+        >
+          {shortcutCheck.status === 'testing' ? 'Testing…' : 'Test Connection'}
+        </button>
+      </div>
+      {shortcutCheck.status !== 'idle' && (
+        <span
+          role="status"
+          className={`text-[11px] font-semibold leading-snug min-w-0 break-words ${
+            shortcutCheck.status === 'ok'
+              ? `${theme.incomeText} text-right`
+              : shortcutCheck.status === 'error'
+              ? `${theme.expenseText} text-left w-full`
+              : `${theme.textMuted} text-right`
+          }`}
+        >
+          {shortcutCheck.message}
+        </span>
+      )}
+    </div>
+  );
 
   const renderSessionCard = (visibilityClass) => (
     <div className={`p-3.5 rounded-3xl ${visibilityClass} items-center justify-between gap-2 ${theme.card}`}>
@@ -369,109 +435,178 @@ export function SettingsTab(props = {}) {
 
       <div className={`space-y-3 ${settingsSection === 'shortcut' ? 'block animate-tab-left' : 'hidden lg:block'}`}>
           <div className={`p-4 rounded-3xl space-y-3 ${theme.card}`}>
-            <div className="flex items-center justify-between gap-2">
-              <div className="min-w-0">
-                <h3 className={`text-xs font-display font-bold ${theme.textPrimary}`}>iOS Shortcut Installer</h3>
+            <div className="flex items-center justify-between gap-2 flex-wrap">
+              <div className="min-w-0 flex-1">
+                <h3 className={`text-xs font-display font-bold ${theme.textPrimary}`}>
+                  {shortcutPlatform === 'android' ? 'Android Quick Shortcuts' : 'iOS Shortcut Installer'}
+                </h3>
                 <p className={`text-[11px] font-medium ${theme.textMuted}`}>
-                  Log directly via Action Button, Lock Screen, Control Center, or Siri
+                  {shortcutPlatform === 'android'
+                    ? 'Pin 1-tap PWA icons or import a headless Quick Tile shortcut'
+                    : 'Log directly via Action Button, Lock Screen, Control Center, or Siri'}
                 </p>
               </div>
-              <span
-                className={`text-[10.5px] px-2.5 py-0.5 rounded-full border font-display font-bold shrink-0 ${theme.accentBadge} ${theme.badgeBorder}`}
-              >
-                iOS
-              </span>
+              <SegmentedControl
+                theme={theme}
+                variant="compact"
+                soundMode="chip"
+                ariaLabel="Shortcut platform"
+                options={SHORTCUT_PLATFORM_OPTIONS}
+                value={shortcutPlatform}
+                onChange={setShortcutPlatform}
+              />
             </div>
 
-            <div className="space-y-1">
-              <label className={`text-[11px] font-display font-bold uppercase ${theme.textMuted}`}>
-                Personal Shortcut URL
-              </label>
-              <div className="flex items-center gap-1.5">
-                <input
-                  type="text"
-                  readOnly
-                  aria-label="Personal Shortcut URL"
-                  placeholder="Preparing token…"
-                  value={personalShortcutUrl}
-                  className={`flex-1 min-w-0 rounded-2xl px-3.5 py-2 text-xs leading-snug font-mono ${theme.input}`}
-                />
-                <button
-                  type="button"
-                  disabled={!personalShortcutUrl}
-                  onClick={() => copyToClipboard(personalShortcutUrl, 'personalUrl')}
-                  className={`px-3.5 py-2 rounded-full text-xs font-display font-bold shrink-0 tactile-press ${theme.pillIdle}`}
-                >
-                  {copiedField === 'personalUrl' ? 'Copied!' : 'Copy'}
-                </button>
-              </div>
-            </div>
+            {shortcutPlatform === 'ios' ? (
+              <>
+                <div className="space-y-1">
+                  <label className={`text-[11px] font-display font-bold uppercase ${theme.textMuted}`}>
+                    Personal Shortcut URL
+                  </label>
+                  <div className="flex items-center gap-1.5">
+                    <input
+                      type="text"
+                      readOnly
+                      aria-label="Personal Shortcut URL"
+                      placeholder="Preparing token…"
+                      value={personalShortcutUrl}
+                      className={`flex-1 min-w-0 rounded-2xl px-3.5 py-2 text-xs leading-snug font-mono ${theme.input}`}
+                    />
+                    <button
+                      type="button"
+                      disabled={!personalShortcutUrl}
+                      onClick={() => copyToClipboard(personalShortcutUrl, 'personalUrl')}
+                      className={`px-3.5 py-2 rounded-full text-xs font-display font-bold shrink-0 tactile-press ${theme.pillIdle}`}
+                    >
+                      {copiedField === 'personalUrl' ? 'Copied!' : 'Copy'}
+                    </button>
+                  </div>
+                </div>
 
-            {personalShortcutUrl ? (
-              <div className="space-y-2">
-                <a
-                  href={SHARED_ICLOUD_SHORTCUT_URL}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  onClick={() => onInstallShortcut({ navigate: false })}
-                  className={`block w-full py-3 px-4 rounded-full font-display font-bold text-xs text-center tactile-press ${theme.primaryBtnExpense}`}
-                >
-                  Copy Personal URL &amp; Install Shortcut
-                </a>
-                <div className="flex flex-wrap items-center justify-between gap-2">
+                {personalShortcutUrl ? (
+                  <div className="space-y-2">
+                    <a
+                      href={SHARED_ICLOUD_SHORTCUT_URL}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      onClick={() => onInstallShortcut({ navigate: false })}
+                      className={`block w-full py-3 px-4 rounded-full font-display font-bold text-xs text-center tactile-press ${theme.primaryBtnExpense}`}
+                    >
+                      Copy Personal URL &amp; Install Shortcut
+                    </a>
+                    {renderConnectionTestRow()}
+                  </div>
+                ) : (
                   <button
                     type="button"
-                    disabled={shortcutCheck.status === 'testing'}
-                    onClick={handleTestShortcutUrl}
-                    className={`px-3 py-1.5 rounded-full text-[11px] font-display font-bold shrink-0 tactile-press ${theme.pillIdle}`}
+                    disabled
+                    className={`w-full py-3 px-4 rounded-full font-display font-bold text-xs opacity-60 cursor-wait ${theme.primaryBtnExpense}`}
                   >
-                    {shortcutCheck.status === 'testing' ? 'Testing…' : 'Test Connection'}
+                    Preparing Personal URL…
                   </button>
-                  {shortcutCheck.status !== 'idle' && (
+                )}
+
+                <div className={`pt-2 border-t border-dashed space-y-1.5 text-[11px] ${theme.divider} ${theme.textSecondary}`}>
+                  <p className={`font-display font-bold ${theme.textPrimary}`}>
+                    Quick Setup:
+                  </p>
+                  <ol className="list-decimal list-inside space-y-1 leading-relaxed font-medium">
+                    <li>Tap <strong>Copy Personal URL &amp; Install Shortcut</strong> above.</li>
+                    <li>
+                      Paste your Personal URL into Apple Shortcuts when prompted and confirm <strong>Add Shortcut</strong>.
+                    </li>
+                    <li>
+                      Trigger <strong>Tolv</strong> anywhere on iOS — assign it to the <strong>Action Button</strong>,{' '}
+                      <strong>Control Center</strong>, <strong>Lock Screen</strong>, <strong>Home Screen</strong>, or ask{' '}
+                      <strong>Siri</strong>.
+                    </li>
+                  </ol>
+                  <p className={`text-[10.5px] leading-relaxed ${theme.textMuted}`}>
+                    For custom automations using strict header auth, send <code className="font-mono">POST</code> requests to the clean endpoint below with <code className="font-mono">X-Shortcut-Token</code>.
+                  </p>
+                </div>
+              </>
+            ) : (
+              <div className="space-y-3">
+                <div className={`${theme.well} p-3 rounded-2xl space-y-2`}>
+                  <div className="flex items-center justify-between gap-2">
+                    <p className={`text-[11px] font-display font-bold ${theme.textPrimary}`}>
+                      Option 1 · PWA Shortcuts
+                    </p>
                     <span
-                      role="status"
-                      className={`text-[11px] font-semibold leading-snug min-w-0 break-words ${
-                        shortcutCheck.status === 'ok'
-                          ? `${theme.incomeText} text-right`
-                          : shortcutCheck.status === 'error'
-                          ? `${theme.expenseText} text-left w-full`
-                          : `${theme.textMuted} text-right`
-                      }`}
+                      className={`text-[10px] px-2 py-0.5 rounded-full border font-display font-bold shrink-0 ${theme.accentBadge} ${theme.badgeBorder}`}
                     >
-                      {shortcutCheck.message}
+                      No App Needed
                     </span>
+                  </div>
+                  <ol className={`list-decimal list-inside space-y-1 text-[11px] leading-relaxed font-medium ${theme.textSecondary}`}>
+                    <li>
+                      Open Tolv in Chrome and tap <strong>⋮</strong> → <strong>Install app</strong> (or{' '}
+                      <strong>Add to Home screen</strong>).
+                    </li>
+                    <li>
+                      Long-press the <strong>Tolv</strong> icon and drag <strong>Log Expense</strong>,{' '}
+                      <strong>Log Income</strong>, or <strong>Split Expense</strong> onto your Home Screen as 1-tap icons.
+                    </li>
+                  </ol>
+                </div>
+
+                <div className={`pt-2.5 border-t border-dashed space-y-2.5 ${theme.divider}`}>
+                  <div className="flex items-center justify-between gap-2">
+                    <p className={`text-[11px] font-display font-bold ${theme.textPrimary}`}>
+                      Option 2 · HTTP Shortcuts
+                    </p>
+                    <span
+                      className={`text-[10px] px-2 py-0.5 rounded-full border font-display font-bold shrink-0 ${theme.pillIdle} ${theme.badgeBorder}`}
+                    >
+                      Headless · Quick Tile
+                    </span>
+                  </div>
+                  <p className={`text-[11px] font-medium leading-relaxed ${theme.textMuted}`}>
+                    Logs via native Android dialogs without opening Tolv, with your token pre-configured.
+                  </p>
+                  <button
+                    type="button"
+                    disabled={!shortcutEndpointUrl || !settings?.shortcut_token}
+                    onClick={handleDownloadAndroidShortcut}
+                    className={`w-full py-3 px-4 rounded-full font-display font-bold text-xs flex items-center justify-center gap-2 tactile-press ${
+                      !shortcutEndpointUrl || !settings?.shortcut_token ? 'opacity-60 cursor-wait' : ''
+                    } ${theme.primaryBtnExpense}`}
+                  >
+                    <Download className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                    <span>
+                      {androidConfigDownloaded
+                        ? 'Downloaded tolv-android-shortcut.json'
+                        : 'Download Android Shortcut (.json)'}
+                    </span>
+                  </button>
+                  {renderConnectionTestRow(
+                    <a
+                      href={HTTP_SHORTCUTS_PLAY_URL}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      onClick={() => playQuickChip()}
+                      className={`px-3 py-1.5 rounded-full text-[11px] font-display font-bold inline-flex items-center gap-1.5 shrink-0 tactile-press ${theme.pillIdle}`}
+                    >
+                      <span>Get HTTP Shortcuts</span>
+                      <ExternalLink className="w-3 h-3 shrink-0" aria-hidden="true" />
+                    </a>
                   )}
+                  <ol className={`list-decimal list-inside space-y-1 text-[11px] leading-relaxed font-medium ${theme.textSecondary}`}>
+                    <li>Install the free open-source HTTP Shortcuts app from Google Play.</li>
+                    <li>
+                      Open <strong>Settings</strong> → <strong>Import &amp; Export</strong> →{' '}
+                      <strong>Import from File</strong> and select{' '}
+                      <code className="font-mono">tolv-android-shortcut.json</code>.
+                    </li>
+                    <li>
+                      Pin <strong>Tolv Quick Log</strong> to your Quick Settings tile, Home Screen, Lock Screen, or Back
+                      Tap (Pixel Quick Tap / Samsung RegiStar).
+                    </li>
+                  </ol>
                 </div>
               </div>
-            ) : (
-              <button
-                type="button"
-                disabled
-                className={`w-full py-3 px-4 rounded-full font-display font-bold text-xs opacity-60 cursor-wait ${theme.primaryBtnExpense}`}
-              >
-                Preparing Personal URL…
-              </button>
             )}
-
-            <div className={`pt-2 border-t border-dashed space-y-1.5 text-[11px] ${theme.divider} ${theme.textSecondary}`}>
-              <p className={`font-display font-bold ${theme.textPrimary}`}>
-                Quick Setup:
-              </p>
-              <ol className="list-decimal list-inside space-y-1 leading-relaxed font-medium">
-                <li>Tap <strong>Copy Personal URL &amp; Install Shortcut</strong> above.</li>
-                <li>
-                  Paste your Personal URL into Apple Shortcuts when prompted and confirm <strong>Add Shortcut</strong>.
-                </li>
-                <li>
-                  Trigger <strong>Tolv</strong> anywhere on iOS — assign it to the <strong>Action Button</strong>,{' '}
-                  <strong>Control Center</strong>, <strong>Lock Screen</strong>, <strong>Home Screen</strong>, or ask{' '}
-                  <strong>Siri</strong>.
-                </li>
-              </ol>
-              <p className={`text-[10.5px] leading-relaxed ${theme.textMuted}`}>
-                For custom automations using strict header auth, send <code className="font-mono">POST</code> requests to the clean endpoint below with <code className="font-mono">X-Shortcut-Token</code>.
-              </p>
-            </div>
           </div>
 
           <div className={`p-4 rounded-3xl space-y-3 ${theme.card}`}>

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { getCurrencyMeta, normalizeCurrencyCode, roundForCurrency } from '../currencies';
 import { formatDisplayAmount, isSettlementTx } from '../analytics';
+import { parseQuickLaunchParams, stripQuickLaunchParamsFromUrl } from '../androidShortcut';
 import { playError, playKeyDelete, playKeyTap, playQuickChip } from '../sounds';
 import { getTodayDateString } from './workspaceHelpers';
 
@@ -50,6 +51,27 @@ export function useKeypadState({
 
   const amountAnimTimerRef = useRef(null);
   const noteInputRef = useRef(null);
+  const quickLaunchAppliedRef = useRef(false);
+
+  useEffect(() => {
+    if (quickLaunchAppliedRef.current || typeof window === 'undefined') return;
+    quickLaunchAppliedRef.current = true;
+    const launch = parseQuickLaunchParams(window.location?.search || '');
+    if (!launch) return;
+    if (launch.entryType) {
+      setEntryType(launch.entryType);
+    }
+    if (launch.splitEnabled && (!launch.entryType || launch.entryType === 'expense')) {
+      setSplitConfig({ ...DEFAULT_SPLIT_CONFIG, enabled: true });
+    }
+    if (launch.amountStr) {
+      setAmountStr(launch.amountStr);
+    }
+    if (launch.note) {
+      setNote(launch.note);
+    }
+    stripQuickLaunchParamsFromUrl();
+  }, []);
 
   useEffect(() => {
     return () => {
