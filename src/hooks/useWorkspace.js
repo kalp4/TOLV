@@ -18,6 +18,10 @@ export function useUiState() {
   return useContext(UiStateContext);
 }
 
+/**
+ * @deprecated Subscribes to all three state contexts and re-renders on keypad taps.
+ * Prefer `useKeypadContext()`, `useLedgerState()`, or `useUiState()`.
+ */
 export function useWorkspaceState() {
   const keypad = useContext(KeypadStateContext);
   const ledger = useContext(LedgerStateContext);

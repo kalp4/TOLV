@@ -716,4 +716,19 @@ test('regression: lightweight period pulse, context splitting, modular hooks, an
   readFileSync(new URL('../src/hooks/useKeypadState.js', import.meta.url), 'utf8');
   readFileSync(new URL('../src/hooks/useSplitActions.js', import.meta.url), 'utf8');
   readFileSync(new URL('../src/hooks/useEntityCrud.js', import.meta.url), 'utf8');
+
+  const nonKeypadUiFiles = [
+    '../src/App.jsx',
+    '../src/components/AccountsTab.jsx',
+    '../src/components/InsightsTab.jsx',
+    '../src/components/SettingsTab.jsx',
+    '../src/components/ThemesTab.jsx',
+    '../src/components/Modals.jsx',
+    '../src/components/StatementModal.jsx'
+  ];
+  for (const relPath of nonKeypadUiFiles) {
+    const src = readFileSync(new URL(relPath, import.meta.url), 'utf8');
+    assert.ok(!src.includes('useWorkspaceState'), `${relPath} must not subscribe to useWorkspaceState()`);
+    assert.ok(!src.includes('useKeypadContext'), `${relPath} must not subscribe to useKeypadContext()`);
+  }
 });
