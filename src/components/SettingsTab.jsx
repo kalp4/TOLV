@@ -270,7 +270,7 @@ export function SettingsTab(props = {}) {
               ? `${theme.incomeText} text-right`
               : shortcutCheck.status === 'error'
               ? `${theme.expenseText} text-left w-full`
-              : `${theme.textMuted} text-right`
+              : `${theme.textPrimary} text-right`
           }`}
         >
           {shortcutCheck.message}
@@ -440,7 +440,7 @@ export function SettingsTab(props = {}) {
                 <h3 className={`text-xs font-display font-bold ${theme.textPrimary}`}>
                   {shortcutPlatform === 'android' ? 'Android Quick Shortcuts' : 'iOS Shortcut Installer'}
                 </h3>
-                <p className={`text-[11px] font-medium ${theme.textMuted}`}>
+                <p className={`text-[11px] font-medium ${theme.textPrimary}`}>
                   {shortcutPlatform === 'android'
                     ? 'Log via Quick Settings, Lock Screen, or Back Tap without opening Tolv'
                     : 'Log directly via Action Button, Lock Screen, Control Center, or Siri'}
@@ -460,7 +460,7 @@ export function SettingsTab(props = {}) {
             {shortcutPlatform === 'ios' ? (
               <>
                 <div className="space-y-1">
-                  <label className={`text-[11px] font-display font-bold uppercase ${theme.textMuted}`}>
+                  <label className={`text-[11px] font-display font-bold uppercase ${theme.textPrimary}`}>
                     Personal Shortcut URL
                   </label>
                   <div className="flex items-center gap-1.5">
@@ -506,8 +506,8 @@ export function SettingsTab(props = {}) {
                   </button>
                 )}
 
-                <div className={`pt-2 border-t border-dashed space-y-1.5 text-[11px] ${theme.divider} ${theme.textSecondary}`}>
-                  <p className={`font-display font-bold ${theme.textPrimary}`}>
+                <div className={`pt-2 border-t border-dashed space-y-1.5 text-[11px] ${theme.divider} ${theme.textPrimary}`}>
+                  <p className={`font-display font-bold ${theme.textAccent}`}>
                     Quick Setup:
                   </p>
                   <ol className="list-decimal list-inside space-y-1 leading-relaxed font-medium">
@@ -521,7 +521,7 @@ export function SettingsTab(props = {}) {
                       <strong>Siri</strong>.
                     </li>
                   </ol>
-                  <p className={`text-[10.5px] leading-relaxed ${theme.textMuted}`}>
+                  <p className={`text-[11px] leading-relaxed ${theme.textPrimary}`}>
                     For custom automations using strict header auth, send <code className="font-mono">POST</code> requests to the clean endpoint below with <code className="font-mono">X-Shortcut-Token</code>.
                   </p>
                 </div>
@@ -538,14 +538,14 @@ export function SettingsTab(props = {}) {
                     Quick Tile · Lock Screen
                   </span>
                 </div>
-                <p className={`text-[11px] font-medium leading-relaxed ${theme.textMuted}`}>
+                <p className={`text-[11px] font-medium leading-relaxed ${theme.textPrimary}`}>
                   Logs expenses &amp; income via native Android pop-up dialogs with your token pre-configured — no need to
                   open Tolv or HTTP Shortcuts.
                 </p>
 
-                <div className={`pt-2.5 border-t border-dashed space-y-3 text-[11px] ${theme.divider} ${theme.textSecondary}`}>
+                <div className={`pt-2.5 border-t border-dashed space-y-3 text-[11px] ${theme.divider} ${theme.textPrimary}`}>
                   <div className="space-y-2">
-                    <p className={`font-display font-bold ${theme.textPrimary}`}>
+                    <p className={`font-display font-bold ${theme.textAccent}`}>
                       Step 1 · Install HTTP Shortcuts
                     </p>
                     <p className="leading-relaxed font-medium">
@@ -565,7 +565,7 @@ export function SettingsTab(props = {}) {
                   </div>
 
                   <div className={`pt-2.5 border-t border-dashed space-y-2 ${theme.divider}`}>
-                    <p className={`font-display font-bold ${theme.textPrimary}`}>
+                    <p className={`font-display font-bold ${theme.textAccent}`}>
                       Step 2 · Download Your Personalized Shortcut
                     </p>
                     <p className="leading-relaxed font-medium">
@@ -591,7 +591,7 @@ export function SettingsTab(props = {}) {
                   </div>
 
                   <div className={`pt-2.5 border-t border-dashed space-y-2 ${theme.divider}`}>
-                    <p className={`font-display font-bold ${theme.textPrimary}`}>
+                    <p className={`font-display font-bold ${theme.textAccent}`}>
                       Step 3 · Import &amp; Verify
                     </p>
                     <ol className="list-decimal list-inside space-y-1 leading-relaxed font-medium">
@@ -609,26 +609,26 @@ export function SettingsTab(props = {}) {
                   </div>
                 </div>
 
-                <div className={`${theme.well} p-3 rounded-2xl space-y-2 text-[11px] ${theme.textSecondary}`}>
-                  <p className={`font-display font-bold ${theme.textPrimary}`}>
+                <div className={`${theme.well} p-3 rounded-2xl space-y-2 text-[11px] ${theme.textPrimary}`}>
+                  <p className={`font-display font-bold ${theme.textAccent}`}>
                     Step 4 · Run While Locked or Without Opening Any App
                   </p>
                   <div className="space-y-1.5 leading-relaxed font-medium">
                     <p>
-                      <strong className={theme.textPrimary}>A. Quick Settings Tile (Lock Screen &amp; Any Screen):</strong>{' '}
+                      <strong>A. Quick Settings Tile (Lock Screen &amp; Any Screen):</strong>{' '}
                       Long-press <strong>Tolv Quick Log</strong> → <strong>Edit</strong> →{' '}
                       <strong>Trigger &amp; Execution Settings</strong> → enable{' '}
                       <strong>Allow triggering via Quick Settings Tile</strong> → save. Pull down Quick Settings, tap{' '}
                       <strong>Edit (pencil)</strong>, and drag <strong>Trigger shortcut</strong> into your active tiles.
                     </p>
                     <p>
-                      <strong className={theme.textPrimary}>B. Lock Screen Button, Back Tap, or Power Key:</strong> In{' '}
+                      <strong>B. Lock Screen Button, Back Tap, or Power Key:</strong> In{' '}
                       <strong>Tolv Quick Log</strong> → <strong>Edit</strong> →{' '}
                       <strong>Trigger &amp; Execution Settings</strong>, enable{' '}
                       <strong>Allow triggering via secondary launcher app</strong> → save. This exposes a headless{' '}
                       <strong>Trigger shortcut</strong> action you can bind directly without opening HTTP Shortcuts:
                     </p>
-                    <ul className={`list-disc list-inside pl-2 space-y-1 text-[10.5px] ${theme.textMuted}`}>
+                    <ul className={`list-disc list-inside pl-2 space-y-1 text-[11px] ${theme.textPrimary}`}>
                       <li>
                         <strong>Lock Screen Corner:</strong> <strong>Settings → Wallpaper &amp; style → Lock screen → Shortcuts</strong>{' '}
                         (or Samsung Lock Screen editor) → assign <strong>Trigger shortcut</strong>.
@@ -642,11 +642,11 @@ export function SettingsTab(props = {}) {
                       </li>
                     </ul>
                     <p>
-                      <strong className={theme.textPrimary}>C. Home Screen 1-Tap Icon:</strong> Long-press{' '}
+                      <strong>C. Home Screen 1-Tap Icon:</strong> Long-press{' '}
                       <strong>Tolv Quick Log</strong> → <strong>Place on Home Screen</strong> (or drop an HTTP
                       Shortcuts 1×1 widget).
                     </p>
-                    <p className={`text-[10.5px] pt-1 border-t border-dashed ${theme.divider} ${theme.textMuted}`}>
+                    <p className={`text-[11px] pt-1 border-t border-dashed ${theme.divider} ${theme.textPrimary}`}>
                       <strong>Lock Screen note:</strong> Because Tolv asks for amount &amp; category via input dialogs,
                       triggering from a locked phone prompts your fingerprint/PIN once, then opens the logging pop-up
                       directly — neither Tolv nor HTTP Shortcuts opens.
@@ -659,7 +659,7 @@ export function SettingsTab(props = {}) {
 
           <div className={`p-4 rounded-3xl space-y-3 ${theme.card}`}>
             <div className="space-y-1">
-              <label className={`text-[11px] font-display font-bold uppercase ${theme.textMuted}`}>
+              <label className={`text-[11px] font-display font-bold uppercase ${theme.textPrimary}`}>
                 API Endpoint (POST · Header Auth)
               </label>
               <div className="flex items-center gap-1.5">
@@ -682,7 +682,7 @@ export function SettingsTab(props = {}) {
             </div>
 
             <div className="space-y-1.5">
-              <label className={`text-[11px] font-display font-bold uppercase ${theme.textMuted}`}>
+              <label className={`text-[11px] font-display font-bold uppercase ${theme.textPrimary}`}>
                 Shortcut Security Token (X-Shortcut-Token)
               </label>
             <div className="flex items-center gap-2">
