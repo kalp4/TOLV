@@ -353,10 +353,12 @@ export function useOutboxSync({
     const handleStorageSync = (event) => {
       if (onStorageKeySyncRef.current?.(event)) return;
       if (event.key !== SYNC_OUTBOX_KEY && event.key !== OFFLINE_QUEUE_KEY) return;
+      if (activeUserIdRef.current !== userId) return;
       try {
         const nextOps = readUserOutbox(userId);
         outboxRef.current = nextOps;
         setOutboxState(nextOps);
+        onSiblingSyncRef.current?.(nextOps);
       } catch {}
     };
 

@@ -624,4 +624,13 @@ test('regression: vercel.json CSP matches index.html inline boot script hash and
   assert.ok(mig009.includes('_velo_has_legacy_balance_trigger'));
   assert.ok(mig009.includes("p.prosrc ~* '\\mwallets\\M'"));
   assert.ok(mig009.includes("t.tgname <> 'trg_velo_transactions_sync_state'"));
+
+  const mig010 = readFileSync(new URL('../supabase/migrations/010_ledger_and_shortcut_hardening.sql', import.meta.url), 'utf8');
+  assert.ok(mig010.includes('_velo_has_legacy_balance_trigger('));
+  assert.ok(mig010.includes('(t.tgtype & 4) <> 0'));
+  assert.ok(mig010.includes('(t.tgtype & 16) <> 0'));
+  assert.ok(mig010.includes('(t.tgtype & 8) <> 0'));
+  assert.ok(mig010.includes('shortcut_quick_log'));
+  assert.ok(mig010.includes("public._velo_has_legacy_balance_trigger('INSERT')"));
+  assert.ok(mig010.includes('Transfer requires two distinct wallets'));
 });

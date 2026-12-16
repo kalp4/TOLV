@@ -10,6 +10,7 @@ import {
   normalizeCurrencyCode,
   saveCurrencyPrefs
 } from '../currencies';
+import { isMissingColumnError } from '../ledger';
 import { compactOutboxOps, createOutboxOp } from '../outbox';
 
 export function useCurrencySync({
@@ -32,18 +33,21 @@ export function useCurrencySync({
 
   const initialUpdatedAt = initialCurrencyPrefs.updatedAt || '';
   const currencyUpdatedAtRef = useRef(initialUpdatedAt);
+  const currencyOwnerRef = useRef(initialCurrencyPrefs.ownerUserId || '');
   const cloudCurrencySyncTimerRef = useRef(null);
   const currencySnapshotRef = useRef({
     homeCurrency,
     walletCurrencies,
-    updatedAt: initialUpdatedAt
+    updatedAt: initialUpdatedAt,
+    ownerUserId: initialCurrencyPrefs.ownerUserId || ''
   });
 
   useEffect(() => {
     currencySnapshotRef.current = {
       homeCurrency,
       walletCurrencies,
-      updatedAt: currencyUpdatedAtRef.current
+      updatedAt: currencyUpdatedAtRef.current,
+      ownerUserId: currencyOwnerRef.current
     };
   }, [homeCurrency, walletCurrencies]);
 
@@ -65,8 +69,11 @@ export function useCurrencySync({
             supabase.from('user_settings').update({ currency: snap.homeCurrency }).eq('user_id', userId)
           );
         }
-        const [authRes] = await Promise.all(tasks);
+        const [authRes, settingsRes] = await Promise.all(tasks);
         if (authRes?.error) throw authRes.error;
+        if (settingsRes?.error && !isMissingColumnError(settingsRes.error)) {
+          throw settingsRes.error;
+        }
         return true;
       } catch (err) {
         if (queueOnFailure) {
@@ -83,10 +90,12 @@ export function useCurrencySync({
     (partialOverride = {}, { immediateQueue = false } = {}) => {
       const nowIso = partialOverride.updatedAt || new Date().toISOString();
       currencyUpdatedAtRef.current = nowIso;
+      if (userId) currencyOwnerRef.current = userId;
       const nextSnapshot = {
         ...currencySnapshotRef.current,
         ...partialOverride,
-        updatedAt: nowIso
+        updatedAt: nowIso,
+        ownerUserId: userId || currencyOwnerRef.current || ''
       };
       currencySnapshotRef.current = nextSnapshot;
       saveCurrencyPrefs(nextSnapshot);
@@ -159,6 +168,17 @@ export function useCurrencySync({
       fetchedAccounts.forEach((w) => {
         if (w?.id && w?.currency) dbWalletCurrMap[w.id] = normalizeCurrencyCode(w.currency, 'INR');
       });
+      const isForeignLocalOwner = Boolean(
+        userId && currencyOwnerRef.current && currencyOwnerRef.current !== userId
+      );
+      const effectiveLocal = isForeignLocalOwner
+        ? {
+            homeCurrency: normalizeCurrencyCode(userSettings?.currency || 'INR', 'INR'),
+            walletCurrencies: {},
+            updatedAt: ''
+          }
+        : currencySnapshotRef.current;
+
       const mergedRemoteCurrency =
         authRemoteCurrency && typeof authRemoteCurrency === 'object'
           ? {
@@ -176,24 +196,33 @@ export function useCurrencySync({
           ? {
               homeCurrency: normalizeCurrencyCode(userSettings?.currency || 'INR', 'INR'),
               walletCurrencies: dbWalletCurrMap,
-              updatedAt: currencySnapshotRef.current.updatedAt || ''
+              updatedAt: effectiveLocal.updatedAt || ''
             }
           : null;
 
       if (mergedRemoteCurrency) {
-        const mergedCurrPrefs = mergeCloudCurrencyPayload(currencySnapshotRef.current, mergedRemoteCurrency);
-        if (mergedCurrPrefs.changed) {
+        const mergedCurrPrefs = mergeCloudCurrencyPayload(effectiveLocal, mergedRemoteCurrency);
+        if (userId) currencyOwnerRef.current = userId;
+        if (mergedCurrPrefs.changed || isForeignLocalOwner) {
           setHomeCurrency(mergedCurrPrefs.homeCurrency);
           setWalletCurrencies(mergedCurrPrefs.walletCurrencies);
           currencyUpdatedAtRef.current = mergedCurrPrefs.updatedAt || '';
-          saveCurrencyPrefs(mergedCurrPrefs);
+          saveCurrencyPrefs({ ...mergedCurrPrefs, ownerUserId: userId || '' });
+        } else if (userId && currencySnapshotRef.current.ownerUserId !== userId) {
+          saveCurrencyPrefs({ ...mergedCurrPrefs, ownerUserId: userId });
         }
-        if (mergedCurrPrefs.needsPush) {
+        if (mergedCurrPrefs.needsPush && !isForeignLocalOwner) {
           pushCurrencyPrefsNow(mergedCurrPrefs);
         }
+      } else if (isForeignLocalOwner) {
+        currencyOwnerRef.current = userId;
+        currencyUpdatedAtRef.current = '';
+        setHomeCurrency('INR');
+        setWalletCurrencies({});
+        saveCurrencyPrefs({ homeCurrency: 'INR', walletCurrencies: {}, updatedAt: '', ownerUserId: userId });
       }
     },
-    [pushCurrencyPrefsNow]
+    [userId, pushCurrencyPrefsNow]
   );
 
   const handleCurrencyStorageEvent = useCallback((event) => {
@@ -202,6 +231,7 @@ export function useCurrencySync({
     setHomeCurrency(nextPrefs.homeCurrency);
     setWalletCurrencies(nextPrefs.walletCurrencies);
     currencyUpdatedAtRef.current = nextPrefs.updatedAt || '';
+    currencyOwnerRef.current = nextPrefs.ownerUserId || '';
     return true;
   }, []);
 

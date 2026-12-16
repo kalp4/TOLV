@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import { createClient } from '@supabase/supabase-js';
 import { formatCurrencyAmount, getCurrencyMeta, normalizeCurrencyCode } from '../src/currencies.js';
 
@@ -59,6 +60,10 @@ function sanitizeEnvValue(raw) {
     .replace(/[\s\u200B-\u200D\uFEFF]+/g, '')
     .replace(/^(['"`])([\s\S]*)\1$/, '$2')
     .replace(/[\s\u200B-\u200D\uFEFF]+/g, '');
+}
+
+function hashTokenForKey(token) {
+  return crypto.createHash('sha256').update(String(token || '')).digest('hex').slice(0, 32);
 }
 
 function decodeJwtClaims(token) {
@@ -318,8 +323,62 @@ async function handleDiagnosticRequest(req, res, config) {
     });
   }
 
+  const primaryClient = getSupabaseClient(config.supabaseUrl, config.supabaseKey);
+  let ownershipVerified = false;
+  const ownershipRes = await primaryClient
+    .from('user_settings')
+    .select('user_id')
+    .eq('user_id', authResult.userId)
+    .eq('shortcut_token', cleanToken)
+    .maybeSingle();
+
+  if (!ownershipRes.error) {
+    if (!ownershipRes.data) {
+      return res.status(403).json({ ok: false, status: 403, error: 'Shortcut token does not belong to authenticated user' });
+    }
+    ownershipVerified = true;
+  } else if (config.clientSupabaseUrl && config.clientAnonKey) {
+    const rawAuth = String(unwrapSingleElement(req.headers?.authorization) || '').trim();
+    const userClient = createClient(config.clientSupabaseUrl, config.clientAnonKey, {
+      auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
+      global: {
+        fetch: (input, init = {}) => {
+          const headers = new Headers(input instanceof Request ? input.headers : undefined);
+          if (init?.headers) {
+            new Headers(init.headers).forEach((value, key) => headers.set(key, value));
+          }
+          if (!headers.has('apikey')) headers.set('apikey', config.clientAnonKey);
+          if (rawAuth) headers.set('Authorization', rawAuth);
+          return fetch(input, { ...init, headers });
+        }
+      }
+    });
+    const userCheckRes = await userClient
+      .from('user_settings')
+      .select('user_id')
+      .eq('user_id', authResult.userId)
+      .eq('shortcut_token', cleanToken)
+      .maybeSingle();
+
+    if (!userCheckRes.error) {
+      if (!userCheckRes.data) {
+        return res.status(403).json({ ok: false, status: 403, error: 'Shortcut token does not belong to authenticated user' });
+      }
+      ownershipVerified = true;
+    }
+  }
+
+  if (!ownershipVerified) {
+    return res.status(500).json({
+      ok: false,
+      status: 500,
+      error: ownershipRes.error?.message || 'Unable to verify shortcut token ownership',
+      diagnostics
+    });
+  }
+
   const primary = await fetchShortcutMetadata(
-    getSupabaseClient(config.supabaseUrl, config.supabaseKey),
+    primaryClient,
     cleanToken,
     { useCache: false }
   );
@@ -508,7 +567,7 @@ function isScalarCandidate(value) {
 function parsePositiveMoney(raw) {
   if (typeof raw === 'number') {
     if (!Number.isFinite(raw) || raw <= 0 || raw > MAX_AMOUNT) return 0;
-    return Math.round(raw * 100) / 100;
+    return Math.round(raw * 1000) / 1000;
   }
   const text = String(raw ?? '').trim();
   if (!text) return 0;
@@ -516,7 +575,7 @@ function parsePositiveMoney(raw) {
   if (!match) return 0;
   const value = Number(match[1].replace(/,/g, '') + (match[2] || ''));
   if (!Number.isFinite(value) || value <= 0 || value > MAX_AMOUNT) return 0;
-  return Math.round(value * 100) / 100;
+  return Math.round(value * 1000) / 1000;
 }
 
 class PayloadTooLargeError extends Error {
@@ -661,7 +720,7 @@ function extractShorthandAmount(rawQuery) {
       const sign = prefix.startsWith('+') ? '+' : prefix.startsWith('-') ? '-' : '';
       candidates.push({
         rawToken: token,
-        value: Math.round(value * 100) / 100,
+        value: Math.round(value * 1000) / 1000,
         hasPrefix: Boolean(prefix),
         sign
       });
@@ -674,7 +733,7 @@ function extractShorthandAmount(rawQuery) {
     if (!fallback) return null;
     const value = Number(fallback[1]);
     return Number.isFinite(value) && value > 0 && value <= MAX_AMOUNT
-      ? { rawToken: fallback[0], value: Math.round(value * 100) / 100, sign: '' }
+      ? { rawToken: fallback[0], value: Math.round(value * 1000) / 1000, sign: '' }
       : null;
   }
 
@@ -913,8 +972,9 @@ function formatSummaryBanner(
 
 async function fetchShortcutMetadata(supabase, token, { useCache = false } = {}) {
   const now = Date.now();
+  const cacheKey = hashTokenForKey(token);
   if (useCache && META_CACHE_TTL_MS > 0) {
-    const cached = metaCache.get(token);
+    const cached = metaCache.get(cacheKey);
     if (cached && now < cached.expiresAt) {
       return { ...cached.value, fromCache: true };
     }
@@ -955,7 +1015,7 @@ async function fetchShortcutMetadata(supabase, token, { useCache = false } = {})
       const oldestKey = metaCache.keys().next().value;
       if (oldestKey !== undefined) metaCache.delete(oldestKey);
     }
-    metaCache.set(token, { expiresAt: now + META_CACHE_TTL_MS, value: result });
+    metaCache.set(cacheKey, { expiresAt: now + META_CACHE_TTL_MS, value: result });
   }
 
   return result;
@@ -1116,7 +1176,8 @@ export default async function handler(req, res) {
     console.warn('[shortcut] Deprecated query-string token usage; prefer X-Shortcut-Token header');
   }
 
-  const tokenRate = await checkRateLimit(`token:${cleanToken}`, getRateLimitMax());
+  const tokenHash = hashTokenForKey(cleanToken);
+  const tokenRate = await checkRateLimit(`token:${tokenHash}`, getRateLimitMax());
   if (!tokenRate.allowed) {
     setSecurityHeaders(res);
     res.setHeader('Retry-After', String(tokenRate.retryAfterSec));
@@ -1127,7 +1188,7 @@ export default async function handler(req, res) {
   const extractedAmount = extractAmount(payload);
   const rawTypeArg = payload.type ?? payload.selectedtype ?? payload.selected_type ?? payload.kind ?? payload.types ?? '';
   const rawIdempotencyKey = req.headers['idempotency-key'] || payload.idempotency_key || payload.request_id || '';
-  const scopedIdemKey = rawIdempotencyKey ? `${cleanToken}::${String(rawIdempotencyKey).trim()}` : '';
+  const scopedIdemKey = rawIdempotencyKey ? `${tokenHash}::${String(rawIdempotencyKey).trim()}` : '';
 
   const payloadValues = Object.entries(payload)
     .filter(([k]) => k !== 'token' && k !== 'q' && k !== 'idempotency_key' && k !== 'request_id')

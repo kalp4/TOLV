@@ -106,10 +106,20 @@ export function CategoryBreakdown({
                   strokeDasharray={`${item.strokeLength} ${donutCircumference}`}
                   strokeDashoffset={item.dashOffset}
                   strokeLinecap={donutSlices.length > 1 ? 'butt' : 'round'}
-                  className="transition-all duration-300 cursor-pointer"
+                  role="button"
+                  tabIndex={0}
+                  aria-label={`Inspect ${item.name} (${item.pct}%)`}
+                  className="transition-all duration-300 cursor-pointer focus:outline-none"
                   onClick={() => {
                     playQuickChip();
                     setSelectedDonutCatId(item.id);
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      playQuickChip();
+                      setSelectedDonutCatId(item.id);
+                    }
                   }}
                 />
               );

@@ -7,8 +7,10 @@ import {
   THEME_MODE_KEY,
   THEME_UPDATED_AT_KEY
 } from '../constants';
+import { isMissingColumnError } from '../ledger';
 import { compactOutboxOps, createOutboxOp } from '../outbox';
 import {
+  THEME_OWNER_KEY,
   applyThemeToDocument,
   buildCloudThemePayload,
   getThemeTokens,
@@ -49,6 +51,15 @@ export function useThemeSync({
     try { return localStorage.getItem(THEME_UPDATED_AT_KEY) || ''; } catch { return ''; }
   });
   const themeUpdatedAtRef = useRef(initialThemeUpdatedAt);
+  const themeOwnerRef = useRef(
+    (() => {
+      try {
+        return localStorage.getItem(THEME_OWNER_KEY) || '';
+      } catch {
+        return '';
+      }
+    })()
+  );
   const cloudThemeSyncTimerRef = useRef(null);
   const userSettingsHasThemePrefsRef = useRef(false);
   const themeSnapshotRef = useRef({
@@ -92,8 +103,11 @@ export function useThemeSync({
               .eq('user_id', userId)
           );
         }
-        const [authRes] = await Promise.all(tasks);
+        const [authRes, settingsRes] = await Promise.all(tasks);
         if (authRes?.error) throw authRes.error;
+        if (settingsRes?.error && !isMissingColumnError(settingsRes.error)) {
+          throw settingsRes.error;
+        }
         if (mountedRef.current) setThemeSyncStatus('synced');
         return true;
       } catch (err) {
@@ -113,6 +127,10 @@ export function useThemeSync({
       const nowIso = partialOverride.updatedAt || new Date().toISOString();
       themeUpdatedAtRef.current = nowIso;
       try { localStorage.setItem(THEME_UPDATED_AT_KEY, nowIso); } catch {}
+      if (userId) {
+        themeOwnerRef.current = userId;
+        try { localStorage.setItem(THEME_OWNER_KEY, userId); } catch {}
+      }
       const nextSnapshot = {
         ...themeSnapshotRef.current,
         ...partialOverride,
@@ -269,24 +287,61 @@ export function useThemeSync({
             : dbRemotePrefs
           : authRemotePrefs || dbRemotePrefs || null;
 
+      let localOwner = themeOwnerRef.current;
+      if (!localOwner) {
+        try {
+          localOwner = localStorage.getItem(THEME_OWNER_KEY) || '';
+        } catch {
+          localOwner = '';
+        }
+      }
+      const isForeignLocalOwner = Boolean(userId && localOwner && localOwner !== userId);
+      const effectiveLocal = isForeignLocalOwner
+        ? {
+            family: 'default',
+            mode: 'dark',
+            surfaceStyle: 'tactile',
+            customThemes: [],
+            updatedAt: ''
+          }
+        : themeSnapshotRef.current;
+
+      if (userId) {
+        themeOwnerRef.current = userId;
+        try { localStorage.setItem(THEME_OWNER_KEY, userId); } catch {}
+      }
+
       if (remoteThemePayload && typeof remoteThemePayload === 'object') {
-        const mergedPrefs = mergeCloudThemePayload(themeSnapshotRef.current, remoteThemePayload);
-        if (mergedPrefs.changed) {
+        const mergedPrefs = mergeCloudThemePayload(effectiveLocal, remoteThemePayload);
+        if (mergedPrefs.changed || isForeignLocalOwner) {
           const persistedCustom = saveCustomThemes(mergedPrefs.customThemes);
           setCustomThemes(persistedCustom);
           setThemePref(mergedPrefs.family);
           setThemeMode(mergedPrefs.mode);
           setSurfaceStyle(mergedPrefs.surfaceStyle);
-          if (mergedPrefs.updatedAt) {
-            themeUpdatedAtRef.current = mergedPrefs.updatedAt;
-            try { localStorage.setItem(THEME_UPDATED_AT_KEY, mergedPrefs.updatedAt); } catch {}
-          }
+          themeUpdatedAtRef.current = mergedPrefs.updatedAt || '';
+          try {
+            if (mergedPrefs.updatedAt) localStorage.setItem(THEME_UPDATED_AT_KEY, mergedPrefs.updatedAt);
+            else localStorage.removeItem(THEME_UPDATED_AT_KEY);
+          } catch {}
         }
-        if (mergedPrefs.needsPush) {
+        if (mergedPrefs.needsPush && !isForeignLocalOwner) {
           pushThemePrefsNow(mergedPrefs);
         } else {
           setThemeSyncStatus('synced');
         }
+        return;
+      }
+
+      if (isForeignLocalOwner) {
+        const clearedCustom = saveCustomThemes([]);
+        setCustomThemes(clearedCustom);
+        setThemePref('default');
+        setThemeMode('dark');
+        setSurfaceStyle('tactile');
+        themeUpdatedAtRef.current = '';
+        try { localStorage.removeItem(THEME_UPDATED_AT_KEY); } catch {}
+        setThemeSyncStatus('synced');
         return;
       }
 
@@ -305,7 +360,7 @@ export function useThemeSync({
         setThemeSyncStatus('synced');
       }
     },
-    [pushThemePrefsNow]
+    [userId, pushThemePrefsNow]
   );
 
   const handleThemeStorageEvent = useCallback((event) => {
@@ -323,6 +378,10 @@ export function useThemeSync({
     }
     if (event.key === THEME_UPDATED_AT_KEY) {
       themeUpdatedAtRef.current = event.newValue || '';
+      return true;
+    }
+    if (event.key === THEME_OWNER_KEY) {
+      themeOwnerRef.current = event.newValue || '';
       return true;
     }
     if (event.key === CUSTOM_THEMES_KEY) {

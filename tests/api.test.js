@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import crypto from 'node:crypto';
 import { Readable } from 'node:stream';
 import shortcutHandler, { __resetShortcutCachesForTest } from '../api/shortcut.js';
 import keepaliveHandler from '../api/keepalive.js';
@@ -531,7 +532,9 @@ test('api/shortcut returns proper 401/400/500 statuses, formats multi-currency b
       assert.equal(r1.statusCode, 200);
       assert.equal(r2.statusCode, 200);
       assert.equal(r3.statusCode, 429);
-      assert.equal(redisCounts.get('tolv:rl:token:up-tok'), 3);
+      const hashedUpTok = crypto.createHash('sha256').update('up-tok').digest('hex').slice(0, 32);
+      assert.equal(redisCounts.get(`tolv:rl:token:${hashedUpTok}`), 3);
+      assert.equal(redisCounts.has('tolv:rl:token:up-tok'), false);
     },
     null,
     async (url, init) => {
@@ -713,6 +716,25 @@ test('api/shortcut ?diagnose=1 requires valid user JWT and reports non-secret Ve
         });
       }
 
+      if (url.includes('/rest/v1/user_settings')) {
+        if (url.startsWith('http://other-project.supabase.local') && apikey === 'sb_secret_bad_primary') {
+          return new Response(JSON.stringify({ message: 'Invalid API key' }), {
+            status: 401,
+            headers: { 'Content-Type': 'application/json' }
+          });
+        }
+        const parsedUrl = new URL(url);
+        const uidFilter = parsedUrl.searchParams.get('user_id');
+        const tokFilter = parsedUrl.searchParams.get('shortcut_token');
+        const rows = uidFilter === 'eq.user-uuid-123' && tokFilter === 'eq.t1'
+          ? [{ user_id: 'user-uuid-123' }]
+          : [];
+        return new Response(JSON.stringify(rows), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' }
+        });
+      }
+
       if (url.endsWith('/rpc/shortcut_get_meta')) {
         if (url.startsWith('http://other-project.supabase.local') && apikey === 'sb_secret_bad_primary') {
           return new Response(JSON.stringify({ message: 'Invalid API key' }), {
@@ -802,8 +824,98 @@ test('api/shortcut ?diagnose=1 requires valid user JWT and reports non-secret Ve
     assert.equal(rHealthy.body.categoryCount, 1);
     assert.equal(rHealthy.body.diagnostics.keySource, 'SUPABASE_SECRET_KEY');
     assert.equal(rHealthy.body.diagnostics.urlMatchesClientUrl, true);
+
+    // 5. Rejects token owned by a different user with 403 before calling shortcut_get_meta
+    let metaCalledForForeign = false;
+    const prevFetch = globalThis.fetch;
+    globalThis.fetch = async (input, init = {}) => {
+      const url = typeof input === 'string' ? input : input?.url || '';
+      if (url.endsWith('/rpc/shortcut_get_meta')) metaCalledForForeign = true;
+      return prevFetch(input, init);
+    };
+    const rForbidden = makeRes();
+    await shortcutHandler(
+      {
+        method: 'GET',
+        headers: { authorization: 'Bearer valid-user-jwt' },
+        query: { diagnose: '1', token: 'foreign-user-token' },
+        readableEnded: true
+      },
+      rForbidden
+    );
+    assert.equal(rForbidden.statusCode, 403);
+    assert.equal(metaCalledForForeign, false);
   } finally {
     globalThis.fetch = originalFetch;
+    process.env = savedEnv;
+    __resetShortcutCachesForTest();
+  }
+});
+
+test('api/shortcut preserves 3-decimal KWD amounts and hashes token rate-limit keys', async () => {
+  const savedEnv = { ...process.env };
+  try {
+    process.env.VITE_SUPABASE_URL = 'http://mock-test.supabase.local';
+    process.env.VITE_SUPABASE_ANON_KEY = 'mock-anon-key';
+    process.env.SUPABASE_SECRET_KEY = 'sb_secret_working_key';
+    process.env.SHORTCUT_RATE_LIMIT_MAX = '10';
+    process.env.UPSTASH_REDIS_REST_URL = 'https://mock-upstash.local';
+    process.env.UPSTASH_REDIS_REST_TOKEN = 'upstash-tok';
+    delete process.env.SUPABASE_SERVICE_ROLE_KEY;
+    __resetShortcutCachesForTest();
+
+    const upstashBodies = [];
+    await withMockFetch(
+      async (calls) => {
+        const rPost = makeRes();
+        await shortcutHandler(
+          {
+            method: 'POST',
+            headers: { 'x-shortcut-token': 'raw-secret-token-kwd' },
+            query: {},
+            body: { amount: 12.345, wallet: 'KWD Card', note: 'Lunch' },
+            readableEnded: true
+          },
+          rPost
+        );
+        assert.equal(rPost.statusCode, 200);
+        assert.equal(calls.at(-1).body.p_amount, 12.345);
+
+        const rShort = makeRes();
+        await shortcutHandler(
+          {
+            method: 'GET',
+            headers: { 'x-shortcut-token': 'raw-secret-token-kwd' },
+            query: { q: '1.234 kwd card coffee' },
+            readableEnded: true
+          },
+          rShort
+        );
+        assert.equal(rShort.statusCode, 200);
+        assert.equal(calls.at(-1).body.p_amount, 1.234);
+
+        const hasRawTokenKey = upstashBodies.some((body) => body.includes('raw-secret-token-kwd'));
+        assert.equal(hasRawTokenKey, false);
+        assert.ok(upstashBodies.some((body) => body.includes('tolv:rl:token:')));
+      },
+      {
+        currency: 'KWD',
+        wallets: ['KWD Card'],
+        categories: ['Food & Drinks'],
+        wallet_currencies: { 'KWD Card': 'KWD' }
+      },
+      async (url, init) => {
+        if (url.includes('mock-upstash.local') && url.endsWith('/pipeline')) {
+          upstashBodies.push(String(init?.body || ''));
+          return new Response(JSON.stringify([{ result: 1 }, { result: 60000 }]), {
+            status: 200,
+            headers: { 'Content-Type': 'application/json' }
+          });
+        }
+        return null;
+      }
+    );
+  } finally {
     process.env = savedEnv;
     __resetShortcutCachesForTest();
   }

@@ -1,7 +1,7 @@
 import { MS_PER_DAY, endOfDay, startOfDay, utcDayIndex } from './dateWindows.js';
 import { roundMoney } from './splits.js';
 
-export function buildTrendBars(expenseEntries, periodStartDate, periodEndDate, effectiveDays, now) {
+export function buildTrendBars(expenseEntries, periodStartDate, periodEndDate, effectiveDays, now, decimals = 2) {
   const todayStartTs = startOfDay(now).getTime();
   const todayStr = now.toDateString();
   const startAnchor =
@@ -69,7 +69,7 @@ export function buildTrendBars(expenseEntries, periodStartDate, periodEndDate, e
     label,
     fullDateLabel,
     isToday,
-    amount: roundMoney(amount)
+    amount: roundMoney(amount, decimals)
   }));
 }
 
@@ -107,7 +107,8 @@ export function buildPaceSeries(
   startDayIdx,
   endDayIdx,
   prevStartDayIdx,
-  totalDaysInScope
+  totalDaysInScope,
+  decimals = 2
 ) {
   const totalDays = Math.max(1, endDayIdx - startDayIdx + 1);
   const sampleCount = Math.min(totalDays, 12);
@@ -127,7 +128,7 @@ export function buildPaceSeries(
       runningCur += sortedCur[cursor][1];
       cursor++;
     }
-    activeCumMap.set(s, roundMoney(runningCur));
+    activeCumMap.set(s, roundMoney(runningCur, decimals));
   }
 
   const hasPrev = prevStartDayIdx !== null && prevDailyAmtByDayIdx.size > 0;
@@ -153,14 +154,14 @@ export function buildPaceSeries(
       progressPct: Math.round((dayNumber / Math.max(1, totalDaysInScope)) * 100),
       label: dayDate.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', timeZone: 'UTC' }),
       currentCum: activeCumMap.get(s) || 0,
-      prevCum: hasPrev ? roundMoney(runningPrev) : null
+      prevCum: hasPrev ? roundMoney(runningPrev, decimals) : null
     });
   }
 
   return points;
 }
 
-export function buildCalendarHeatmap(allDailyByDayIdx, now) {
+export function buildCalendarHeatmap(allDailyByDayIdx, now, decimals = 2) {
   const todayStart = startOfDay(now);
   const todayIdx = utcDayIndex(todayStart);
   const mondayOffset = (todayStart.getDay() + 6) % 7;
@@ -174,7 +175,7 @@ export function buildCalendarHeatmap(allDailyByDayIdx, now) {
     const dayIdx = gridStartIdx + i;
     const isFuture = dayIdx > todayIdx;
     const info = !isFuture ? allDailyByDayIdx.get(dayIdx) : null;
-    const amount = info ? roundMoney(info.amount) : 0;
+    const amount = info ? roundMoney(info.amount, decimals) : 0;
     if (amount > maxAmount) maxAmount = amount;
     const d = new Date(gridStartDate);
     d.setDate(gridStartDate.getDate() + i);

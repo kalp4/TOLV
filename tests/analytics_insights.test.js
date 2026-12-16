@@ -182,3 +182,50 @@ test('computeAnalytics computes balanced Sankey cash flow, dual In/Out trend bar
   assert.equal(res.categoryMovers.drops[0].id, 'c-shop');
   assert.equal(res.categoryMovers.drops[0].deltaAmount, -600);
 });
+
+test('computeAnalytics preserves 3-decimal KWD precision across secondary metrics, averages, and series', () => {
+  const now = new Date();
+  const daysAgoIso = (daysAgo, hour = 12) => {
+    const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() - daysAgo, hour, 0, 0, 0);
+    return d.toISOString();
+  };
+  const wallets = [{ id: 'w-kwd', name: 'KWD Bank', currency: 'KWD', balance: 100.5 }];
+  const categories = [{ id: 'c-food', name: 'Food', type: 'expense', icon: '🍔' }];
+  const txs = [
+    { id: 'k1', type: 'expense', wallet_id: 'w-kwd', category_id: 'c-food', amount: 1.235, note: 'Coffee', created_at: daysAgoIso(2, 10) },
+    { id: 'k2', type: 'expense', wallet_id: 'w-kwd', category_id: 'c-food', amount: 2.345, note: 'Coffee', created_at: daysAgoIso(2, 15) },
+    { id: 'k3', type: 'expense', wallet_id: 'w-kwd', category_id: 'c-food', amount: 0.415, note: 'Water', created_at: daysAgoIso(1, 11) }
+  ];
+
+  const res = computeAnalytics({
+    transactions: txs,
+    categories,
+    wallets,
+    analyticsRange: 'week',
+    currencyFilter: 'KWD',
+    homeCurrency: 'INR',
+    now,
+    resolveTxCategory: (tx) => ({
+      category: categories.find((c) => c.id === tx.category_id) || null,
+      cleanNote: tx.note || ''
+    })
+  });
+
+  // Total = 1.235 + 2.345 + 0.415 = 3.995
+  assert.equal(res.totalExpense, 3.995);
+  assert.equal(res.avgTicket, 1.332);
+  assert.equal(res.medianTicket, 1.235);
+  assert.equal(res.p90Ticket, 2.345);
+  assert.equal(res.peakSingleDay.amount, 3.58);
+  assert.equal(res.categoryBreakdown[0].avgTicket, 1.332);
+  assert.equal(res.topMerchants.find((m) => m.name === 'Coffee')?.amount, 3.58);
+  assert.equal(res.topMerchants.find((m) => m.name === 'Coffee')?.avgTicket, 1.79);
+
+  const daysInMonth = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
+  assert.equal(res.projectedMonthSpend, Math.round(((3.995 / 7) * daysInMonth) * 1000) / 1000);
+
+  const trendSum = Math.round(res.trendBars.reduce((s, b) => s + b.amount, 0) * 1000) / 1000;
+  assert.equal(trendSum, 3.995);
+  assert.equal(res.paceSeries.at(-1).currentCum, 3.995);
+  assert.equal(res.sourceBreakdown.app.amount, 3.995);
+});

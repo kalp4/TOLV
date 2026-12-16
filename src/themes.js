@@ -4,6 +4,7 @@ export const CUSTOM_THEMES_KEY = 'tapx_custom_themes_v1';
 export const THEME_PAINT_CACHE_KEY = 'tapx_theme_paint_v1';
 export const SURFACE_STYLE_KEY = 'tapx_surface_style_v1';
 export const THEME_UPDATED_AT_KEY = 'tapx_theme_updated_at_v1';
+export const THEME_OWNER_KEY = 'tapx_theme_owner_v1';
 
 const HEX_RE = /^#?([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/;
 

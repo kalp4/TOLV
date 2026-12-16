@@ -26,7 +26,10 @@ function getSupabaseClient(supabaseUrl, supabaseKey) {
         ? {
             global: {
               fetch: (input, init = {}) => {
-                const headers = new Headers(init?.headers || {});
+                const headers = new Headers(input instanceof Request ? input.headers : undefined);
+                if (init?.headers) {
+                  new Headers(init.headers).forEach((value, key) => headers.set(key, value));
+                }
                 if (!headers.has('apikey')) headers.set('apikey', supabaseKey);
                 if (headers.get('authorization') === `Bearer ${supabaseKey}`) {
                   headers.delete('authorization');

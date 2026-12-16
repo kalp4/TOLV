@@ -584,14 +584,15 @@ export function loadCurrencyPrefs(fallbackHomeCurrency = 'INR') {
     return {
       homeCurrency: normalizeCurrencyCode(parsed?.homeCurrency, safeDefault),
       walletCurrencies,
-      updatedAt: typeof parsed?.updatedAt === 'string' ? parsed.updatedAt : ''
+      updatedAt: typeof parsed?.updatedAt === 'string' ? parsed.updatedAt : '',
+      ownerUserId: typeof parsed?.ownerUserId === 'string' ? parsed.ownerUserId : ''
     };
   } catch {
-    return { homeCurrency: safeDefault, walletCurrencies: {}, updatedAt: '' };
+    return { homeCurrency: safeDefault, walletCurrencies: {}, updatedAt: '', ownerUserId: '' };
   }
 }
 
-export function saveCurrencyPrefs({ homeCurrency, walletCurrencies = {}, updatedAt = '' }) {
+export function saveCurrencyPrefs({ homeCurrency, walletCurrencies = {}, updatedAt = '', ownerUserId = '' }) {
   const cleanedHome = normalizeCurrencyCode(homeCurrency, 'INR');
   const cleanedWallets = {};
   if (walletCurrencies && typeof walletCurrencies === 'object') {
@@ -599,10 +600,12 @@ export function saveCurrencyPrefs({ homeCurrency, walletCurrencies = {}, updated
       if (id && code) cleanedWallets[id] = normalizeCurrencyCode(code, cleanedHome);
     }
   }
+  const cleanOwner = typeof ownerUserId === 'string' ? ownerUserId : '';
   const next = {
     homeCurrency: cleanedHome,
     walletCurrencies: cleanedWallets,
-    updatedAt: String(updatedAt || '')
+    updatedAt: String(updatedAt || ''),
+    ...(cleanOwner ? { ownerUserId: cleanOwner } : {})
   };
   try {
     localStorage.setItem(CURRENCY_PREFS_KEY, JSON.stringify(next));

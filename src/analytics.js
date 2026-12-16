@@ -24,8 +24,6 @@ export {
   roundMoney
 } from './analytics/splits.js';
 
-export { escapeCsvCell } from './analytics/csv.js';
-
 export {
   cleanCategoryString,
   computeAnalytics,

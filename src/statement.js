@@ -1,4 +1,10 @@
-import { formatCurrencyAmount, getCurrencyMeta, normalizeCurrencyCode, roundForCurrency } from './currencies.js';
+import {
+  convertCurrencyAmount,
+  formatCurrencyAmount,
+  getCurrencyMeta,
+  normalizeCurrencyCode,
+  roundForCurrency
+} from './currencies.js';
 import {
   getPersonalExpenseAmount,
   getTransferReceiveAmount,
@@ -211,6 +217,7 @@ export function buildStatementModel({
   customStartDate = '',
   customEndDate = '',
   homeCurrency = 'INR',
+  fxRates = null,
   resolveTxCategory = null,
   accountOwnerEmail = '',
   layoutMode = 'by_account',
@@ -257,7 +264,12 @@ export function buildStatementModel({
       const touchesDest = tx?.type === 'transfer' && tx?.to_wallet_id === acct.id;
       if (!touchesSource && !touchesDest) continue;
 
-      const amt = Math.max(0, Number(tx.amount) || 0);
+      const rawAmt = Math.max(0, Number(tx.amount) || 0);
+      const txExplicitCurr = tx?.currency ? normalizeCurrencyCode(tx.currency, currency) : null;
+      const amt =
+        txExplicitCurr && txExplicitCurr !== currency && fxRates
+          ? convertCurrencyAmount(rawAmt, txExplicitCurr, currency, fxRates)
+          : rawAmt;
       const txRecv = touchesDest ? getTransferReceiveAmount(tx) : 0;
 
       let delta = 0;

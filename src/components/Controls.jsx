@@ -464,12 +464,31 @@ export function BottomSheet({
   const dragOffsetRef = useRef(0);
   const dragStartTimeRef = useRef(0);
   const closeTimerRef = useRef(null);
+  const sheetFormRef = useRef(null);
+  const previousFocusRef = useRef(null);
 
   useEffect(() => {
-    const frameId = requestAnimationFrame(() => setEntered(true));
+    previousFocusRef.current =
+      typeof document !== 'undefined' && document.activeElement instanceof HTMLElement
+        ? document.activeElement
+        : null;
+    const frameId = requestAnimationFrame(() => {
+      setEntered(true);
+      const container = sheetFormRef.current;
+      if (container && typeof document !== 'undefined') {
+        const activeInside = document.activeElement && container.contains(document.activeElement);
+        if (!activeInside) {
+          container.focus({ preventScroll: true });
+        }
+      }
+    });
     return () => {
       cancelAnimationFrame(frameId);
       if (closeTimerRef.current) clearTimeout(closeTimerRef.current);
+      const prevEl = previousFocusRef.current;
+      if (prevEl && typeof prevEl.focus === 'function' && prevEl.isConnected) {
+        prevEl.focus({ preventScroll: true });
+      }
     };
   }, []);
 
@@ -482,7 +501,39 @@ export function BottomSheet({
 
   useEffect(() => {
     const onKeyDown = (event) => {
-      if (event.key === 'Escape') dismissSheet();
+      if (event.key === 'Escape') {
+        dismissSheet();
+        return;
+      }
+      if (event.key === 'Tab') {
+        const container = sheetFormRef.current;
+        if (!container) return;
+        const focusables = Array.from(
+          container.querySelectorAll(
+            'a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
+          )
+        ).filter((el) => el.offsetParent !== null || el === document.activeElement);
+        if (focusables.length === 0) {
+          event.preventDefault();
+          container.focus({ preventScroll: true });
+          return;
+        }
+        const first = focusables[0];
+        const last = focusables[focusables.length - 1];
+        if (event.shiftKey) {
+          if (
+            document.activeElement === first ||
+            document.activeElement === container ||
+            !container.contains(document.activeElement)
+          ) {
+            event.preventDefault();
+            last.focus();
+          }
+        } else if (document.activeElement === last || !container.contains(document.activeElement)) {
+          event.preventDefault();
+          first.focus();
+        }
+      }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
@@ -533,10 +584,12 @@ export function BottomSheet({
       }`}
     >
       <form
+        ref={sheetFormRef}
+        tabIndex={-1}
         onClick={(e) => e.stopPropagation()}
         onSubmit={onSubmit}
         aria-busy={busy}
-        className={`w-full max-w-md md:max-w-lg lg:max-w-xl max-h-[88dvh] overflow-y-auto overflow-x-hidden custom-scroll rounded-[28px] p-5 pt-2.5 md:pt-5 pb-[max(env(safe-area-inset-bottom,0px),20px)] md:pb-5 space-y-3.5 ${theme.sheetBg}`}
+        className={`w-full max-w-md md:max-w-lg lg:max-w-xl max-h-[88dvh] overflow-y-auto overflow-x-hidden custom-scroll rounded-[28px] p-5 pt-2.5 md:pt-5 pb-[max(env(safe-area-inset-bottom,0px),20px)] md:pb-5 space-y-3.5 outline-none ${theme.sheetBg}`}
         style={{
           transform,
           transition: isDragging ? 'none' : 'transform 250ms cubic-bezier(0.32, 0.72, 0, 1)'
@@ -975,6 +1028,7 @@ export function CurrencyPicker({
   value = 'INR',
   onChange,
   quickCodes = [],
+  extraCodes = [],
   showSymbolOnChips = false,
   expanded: controlledExpanded,
   onToggleExpanded = null
@@ -1003,9 +1057,10 @@ export function CurrencyPicker({
 
     addCode(activeCode);
     for (const c of quickCodes) addCode(c);
+    for (const c of extraCodes) addCode(c);
     for (const c of CURRENCIES) addCode(c.code);
     return out;
-  }, [activeCode, quickCodes]);
+  }, [activeCode, quickCodes, extraCodes]);
 
   return (
     <div className="space-y-2 w-full max-w-full min-w-0">

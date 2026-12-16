@@ -131,6 +131,7 @@ export function useWorkspaceData({
   const activeUserIdRef = useRef(userId);
   const hydratedUserIdRef = useRef(userId);
   const syncInFlightRef = useRef(false);
+  const pendingForceFetchRef = useRef(false);
   const backfillInFlightRef = useRef(false);
   const hasServerSyncRef = useRef(false);
   const seedingDoneRef = useRef(false);
@@ -347,6 +348,7 @@ export function useWorkspaceData({
     hydratedUserIdRef.current = userId;
 
     syncInFlightRef.current = false;
+    pendingForceFetchRef.current = false;
     backfillInFlightRef.current = false;
     hasServerSyncRef.current = false;
     seedingDoneRef.current = false;
@@ -518,7 +520,11 @@ export function useWorkspaceData({
 
   const fetchWorkspaceData = useCallback(
     async (uid, { force = false, recheckCapabilities = false } = {}) => {
-      if (!uid || activeUserIdRef.current !== uid || syncInFlightRef.current) return false;
+      if (!uid || activeUserIdRef.current !== uid) return false;
+      if (syncInFlightRef.current) {
+        if (force) pendingForceFetchRef.current = true;
+        return false;
+      }
       if (typeof navigator !== 'undefined' && !navigator.onLine) {
         setIsOnline(false);
         return false;
@@ -827,6 +833,16 @@ export function useWorkspaceData({
         if (activeUserIdRef.current === uid) {
           syncInFlightRef.current = false;
           if (mountedRef.current) setIsSyncing(false);
+          if (pendingForceFetchRef.current) {
+            pendingForceFetchRef.current = false;
+            if (mountedRef.current) {
+              setTimeout(() => {
+                if (mountedRef.current && activeUserIdRef.current === uid) {
+                  fetchWorkspaceDataRef.current?.(uid, { force: true });
+                }
+              }, 0);
+            }
+          }
         }
       }
     },

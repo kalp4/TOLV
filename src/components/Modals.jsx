@@ -248,6 +248,7 @@ export function CategoryModal(props = {}) {
   const wsActions = useWorkspaceActions();
 
   const theme = props.theme ?? wsState.theme;
+  const homeCurrency = props.homeCurrency ?? wsState?.homeCurrency ?? 'INR';
   const category =
     props.category !== undefined ? props.category : wsState?.categoryDraft?.category || null;
   const defaultType =
@@ -279,7 +280,10 @@ export function CategoryModal(props = {}) {
         type,
         icon: icon || 'utensils',
         color: color || CHART_COLORS[0],
-        monthly_budget: Number(budgetInput) > 0 ? roundMoney(budgetInput) : null
+        monthly_budget:
+          Number(budgetInput) > 0
+            ? roundMoney(budgetInput, getCurrencyMeta(homeCurrency).decimals)
+            : null
       },
       category?.id || null
     );
@@ -388,7 +392,7 @@ export function CategoryModal(props = {}) {
   );
 }
 
-function deriveInitialSplitState(transaction) {
+function deriveInitialSplitState(transaction, decimals = 2) {
   const splitWith = parseNoteTags(transaction?.note).splitWith || '';
   if (!isSplitExpense(transaction)) {
     return { enabled: false, mode: 'fraction', divisor: 2, isCustomN: false, customShare: '', splitWith: '' };
@@ -399,7 +403,7 @@ function deriveInitialSplitState(transaction) {
     return { enabled: true, mode: 'owed', divisor: 2, isCustomN: false, customShare: '0', splitWith };
   }
   for (let n = 2; n <= 12; n++) {
-    if (roundMoney(total / n) === roundMoney(share)) {
+    if (roundMoney(total / n, decimals) === roundMoney(share, decimals)) {
       return { enabled: true, mode: 'fraction', divisor: n, isCustomN: n > 4, customShare: String(share), splitWith };
     }
   }
@@ -466,7 +470,14 @@ export function TransactionModal(props = {}) {
   );
   const [receiveTouched, setReceiveTouched] = useState(() => transaction.type === 'transfer');
   const [categoryId, setCategoryId] = useState(resolvedCategory?.id || transaction.category_id || '');
-  const [splitState, setSplitState] = useState(() => deriveInitialSplitState(transaction));
+  const initialTxCurrency = normalizeCurrencyCode(
+    transaction?.currency || wallets.find((w) => w.id === transaction?.wallet_id)?.currency || homeCurrency,
+    homeCurrency
+  );
+  const initialTxDecimals = getCurrencyMeta(initialTxCurrency).decimals;
+  const [splitState, setSplitState] = useState(() =>
+    deriveInitialSplitState(transaction, initialTxDecimals)
+  );
   const [showSettleBox, setShowSettleBox] = useState(false);
   const [settleWalletId, setSettleWalletId] = useState(transaction.wallet_id || wallets[0]?.id || '');
   const [settleAmount, setSettleAmount] = useState(() =>
@@ -474,11 +485,11 @@ export function TransactionModal(props = {}) {
   );
   const [settleDate, setSettleDate] = useState(() => formatLocalDateInput(null));
 
-  const splitSig = `${transaction.id}:${transaction.my_share ?? ''}:${transaction.amount ?? ''}:${transaction.note ?? ''}`;
+  const splitSig = `${transaction.id}:${transaction.my_share ?? ''}:${transaction.amount ?? ''}:${transaction.note ?? ''}:${initialTxDecimals}`;
   const [prevSplitSig, setPrevSplitSig] = useState(splitSig);
   if (splitSig !== prevSplitSig) {
     setPrevSplitSig(splitSig);
-    setSplitState(deriveInitialSplitState(transaction));
+    setSplitState(deriveInitialSplitState(transaction, initialTxDecimals));
   }
 
   const sourceWallet = wallets.find((w) => w.id === walletId) || null;

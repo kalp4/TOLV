@@ -207,10 +207,20 @@ export function SplitsSection({
                           d={ribbon.d}
                           fill={ribbon.color}
                           fillOpacity={dim ? 0.16 : focusedSankeyId === ribbon.id ? 0.85 : 0.52}
-                          className="transition-opacity duration-200 cursor-pointer"
+                          role="button"
+                          tabIndex={0}
+                          aria-label={`Highlight ${ribbon.name} (${formatAmount(ribbon.amount)}, ${ribbon.sharePct}% of pool)`}
+                          className="transition-opacity duration-200 cursor-pointer focus:outline-none"
                           onClick={() => {
                             playQuickChip();
                             setFocusedSankeyId((prev) => (prev === ribbon.id ? null : ribbon.id));
+                          }}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter' || e.key === ' ') {
+                              e.preventDefault();
+                              playQuickChip();
+                              setFocusedSankeyId((prev) => (prev === ribbon.id ? null : ribbon.id));
+                            }
                           }}
                         />
                       );
@@ -224,10 +234,20 @@ export function SplitsSection({
                           d={ribbon.d}
                           fill={ribbon.color}
                           fillOpacity={dim ? 0.16 : focusedSankeyId === ribbon.id ? 0.88 : 0.55}
-                          className="transition-opacity duration-200 cursor-pointer"
+                          role="button"
+                          tabIndex={0}
+                          aria-label={`Highlight ${ribbon.name} (${formatAmount(ribbon.amount)}, ${ribbon.sharePct}% of pool)`}
+                          className="transition-opacity duration-200 cursor-pointer focus:outline-none"
                           onClick={() => {
                             playQuickChip();
                             setFocusedSankeyId((prev) => (prev === ribbon.id ? null : ribbon.id));
+                          }}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter' || e.key === ' ') {
+                              e.preventDefault();
+                              playQuickChip();
+                              setFocusedSankeyId((prev) => (prev === ribbon.id ? null : ribbon.id));
+                            }
                           }}
                         />
                       );

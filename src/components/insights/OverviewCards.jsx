@@ -379,13 +379,24 @@ export function OverviewCards({
 
                   {balanceGeometry.coords.map((coord, idx) => {
                     const isActive = idx === activeBalanceIdx;
+                    const pointLabel = coord.pt?.fullLabel || coord.pt?.label || `Point ${idx + 1}`;
                     return (
                       <g
-                        key={idx}
-                        className="cursor-pointer"
+                        key={coord.pt?.fullLabel ? `${coord.pt.fullLabel}-${idx}` : `pt-${idx}`}
+                        role="button"
+                        tabIndex={0}
+                        aria-label={`${pointLabel}: ${formatAmount(coord.pt?.balance ?? 0)}`}
+                        className="cursor-pointer focus:outline-none"
                         onClick={() => {
                           playQuickChip();
                           setSelectedBalanceIdx(idx);
+                        }}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter' || e.key === ' ') {
+                            e.preventDefault();
+                            playQuickChip();
+                            setSelectedBalanceIdx(idx);
+                          }
                         }}
                       >
                         <circle cx={coord.x} cy={coord.y} r="10" fill="transparent" />
@@ -463,7 +474,7 @@ export function OverviewCards({
 
                 return (
                   <button
-                    key={index}
+                    key={bar.fullDateLabel || bar.label || index}
                     type="button"
                     aria-pressed={isSelected}
                     aria-label={`${bar.fullDateLabel}: Spend ${formatAmount(bar.spend)}, Income ${formatAmount(bar.income)}`}

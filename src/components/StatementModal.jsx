@@ -91,6 +91,7 @@ export function StatementModal(props = {}) {
   const transactions = props.transactions ?? wsState?.transactions ?? EMPTY_ARRAY;
   const categories = props.categories ?? wsState?.categories ?? EMPTY_ARRAY;
   const homeCurrency = props.homeCurrency ?? wsState?.homeCurrency ?? 'INR';
+  const fxRates = props.fxRates ?? wsState?.fxRates ?? null;
   const resolveTxCategory = props.resolveTxCategory ?? wsActions.resolveTxCategory;
   const ownerEmail = props.ownerEmail ?? wsState?.session?.user?.email ?? '';
   const initialRange =
@@ -148,6 +149,7 @@ export function StatementModal(props = {}) {
         customStartDate: customStart,
         customEndDate: customEnd,
         homeCurrency: baseHome,
+        fxRates,
         resolveTxCategory,
         accountOwnerEmail: ownerEmail,
         layoutMode,
@@ -162,6 +164,7 @@ export function StatementModal(props = {}) {
       customStart,
       customEnd,
       baseHome,
+      fxRates,
       resolveTxCategory,
       ownerEmail,
       layoutMode,
@@ -481,10 +484,21 @@ export function StatementModal(props = {}) {
             {showPreview && previewHtmlMarkup && (
               <div className="rounded-xl overflow-hidden border border-slate-300 bg-white max-h-[240px] overflow-y-auto shadow-inner">
                 <style>{STATEMENT_PRINT_CSS}</style>
-                <div
-                  style={{ zoom: 0.66 }}
-                  dangerouslySetInnerHTML={{ __html: previewHtmlMarkup }}
-                />
+                <div className="w-full overflow-hidden">
+                  <div
+                    ref={(node) => {
+                      if (node && node.parentElement) {
+                        node.parentElement.style.height = `${Math.ceil(node.offsetHeight * 0.66)}px`;
+                      }
+                    }}
+                    style={{
+                      width: '151.515%',
+                      transform: 'scale(0.66)',
+                      transformOrigin: 'top left'
+                    }}
+                    dangerouslySetInnerHTML={{ __html: previewHtmlMarkup }}
+                  />
+                </div>
               </div>
             )}
           </>

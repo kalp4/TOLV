@@ -313,6 +313,10 @@ test('pickNextReadyOp enforces Undo buffer, backoff, and per-wallet blocking wit
   assert.equal(computeNextBackoffMs(10), 60_000);
   assert.equal(isPermanentSyncError({ code: '23505' }), true);
   assert.equal(isPermanentSyncError({ code: '40001' }), false);
+  assert.equal(isPermanentSyncError({ code: '40P01' }), false);
+  assert.equal(isPermanentSyncError({ code: 'PGRST204' }), true);
+  assert.equal(isPermanentSyncError({ code: 'PGRST116' }), true);
+  assert.equal(isPermanentSyncError({ code: 'PGRST002' }), false);
   assert.equal(isPermanentSyncError({ status: 429 }), false);
 });
 

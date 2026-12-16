@@ -567,7 +567,7 @@ export function computeAnalytics({
   }
 
   const dailyAvgExpense = totalExpense / Math.max(1, effectiveDays);
-  const projectedMonthSpend = Math.round(dailyAvgExpense * daysInCurrentMonth);
+  const projectedMonthSpend = roundMoney(dailyAvgExpense * daysInCurrentMonth, activeDecimals);
   const savingsRate = totalIncome > 0 ? Math.round(((totalIncome - totalExpense) / totalIncome) * 100) : null;
 
   const totalLiquidBalance = roundMoney(
@@ -577,16 +577,20 @@ export function computeAnalytics({
   const cashRunwayDays = dailyAvgExpense > 0 && totalLiquidBalance > 0 ? Math.round(totalLiquidBalance / dailyAvgExpense) : null;
 
   const sortedAmounts = [...expenseAmounts].sort((a, b) => a - b);
-  const avgTicket = expenseCount > 0 ? Math.round(totalExpense / expenseCount) : 0;
+  const avgTicket = expenseCount > 0 ? roundMoney(totalExpense / expenseCount, activeDecimals) : 0;
   let medianTicket = 0;
   let p90Ticket = 0;
   let paretoTop20PctShare = 0;
   if (sortedAmounts.length > 0) {
     const mid = Math.floor(sortedAmounts.length / 2);
-    medianTicket = Math.round(
-      sortedAmounts.length % 2 === 1 ? sortedAmounts[mid] : (sortedAmounts[mid - 1] + sortedAmounts[mid]) / 2
+    medianTicket = roundMoney(
+      sortedAmounts.length % 2 === 1 ? sortedAmounts[mid] : (sortedAmounts[mid - 1] + sortedAmounts[mid]) / 2,
+      activeDecimals
     );
-    p90Ticket = Math.round(sortedAmounts[Math.min(sortedAmounts.length - 1, Math.floor(sortedAmounts.length * 0.9))]);
+    p90Ticket = roundMoney(
+      sortedAmounts[Math.min(sortedAmounts.length - 1, Math.floor(sortedAmounts.length * 0.9))],
+      activeDecimals
+    );
     if (totalExpense > 0) {
       const topCount = Math.max(1, Math.ceil(sortedAmounts.length * 0.2));
       let topSum = 0;
@@ -613,12 +617,12 @@ export function computeAnalytics({
     peakSingleDay = {
       dayIdx: peakSingleDay.dayIdx,
       dateLabel: new Date(peakSingleDay.ts).toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' }),
-      amount: roundMoney(peakSingleDay.amount),
+      amount: roundMoney(peakSingleDay.amount, activeDecimals),
       count: peakSingleDay.count
     };
   }
 
-  const trendBars = buildTrendBars(expenseEntries, periodStartDate, periodEndDate, effectiveDays, now);
+  const trendBars = buildTrendBars(expenseEntries, periodStartDate, periodEndDate, effectiveDays, now, activeDecimals);
   const dualTrendBars = buildDualTrendBars(
     expenseEntries,
     incomeEntries,
@@ -648,15 +652,16 @@ export function computeAnalytics({
     startDayIdx,
     endDayIdx,
     prevStartDayIdx,
-    totalDaysInScope
+    totalDaysInScope,
+    activeDecimals
   );
-  const calendarHeatmap = buildCalendarHeatmap(allDailyByDayIdx, now);
+  const calendarHeatmap = buildCalendarHeatmap(allDailyByDayIdx, now, activeDecimals);
 
   const maxDowSpend = Math.max(...weekdayTotals, 1);
   const dowBreakdown = WEEKDAY_ORDER.map((dayNum) => ({
     dayNum,
     label: WEEKDAY_LABELS[dayNum],
-    amount: roundMoney(weekdayTotals[dayNum]),
+    amount: roundMoney(weekdayTotals[dayNum], activeDecimals),
     count: weekdayCounts[dayNum],
     pctOfMax: Math.round((weekdayTotals[dayNum] / maxDowSpend) * 100),
     sharePct: totalExpense > 0 ? Math.round((weekdayTotals[dayNum] / totalExpense) * 100) : 0
@@ -678,13 +683,13 @@ export function computeAnalytics({
     if (dow === 0 || dow === 6) actualWeekendDays += 1;
     else actualWeekdays += 1;
   }
-  const weekdayDailyAvg = actualWeekdays > 0 ? roundMoney(weekdayAmount / actualWeekdays) : 0;
-  const weekendDailyAvg = actualWeekendDays > 0 ? roundMoney(weekendAmount / actualWeekendDays) : 0;
+  const weekdayDailyAvg = actualWeekdays > 0 ? roundMoney(weekdayAmount / actualWeekdays, activeDecimals) : 0;
+  const weekendDailyAvg = actualWeekendDays > 0 ? roundMoney(weekendAmount / actualWeekendDays, activeDecimals) : 0;
   const weekendVsWeekday = {
-    weekdayAmount: roundMoney(weekdayAmount),
+    weekdayAmount: roundMoney(weekdayAmount, activeDecimals),
     weekdayCount,
     weekdayDailyAvg,
-    weekendAmount: roundMoney(weekendAmount),
+    weekendAmount: roundMoney(weekendAmount, activeDecimals),
     weekendCount,
     weekendDailyAvg,
     weekendRatio: weekdayDailyAvg > 0 ? +(weekendDailyAvg / weekdayDailyAvg).toFixed(1) : null
@@ -692,7 +697,7 @@ export function computeAnalytics({
 
   const timeOfDayBreakdown = Object.values(timeOfDayMap).map((slot) => ({
     ...slot,
-    amount: roundMoney(slot.amount),
+    amount: roundMoney(slot.amount, activeDecimals),
     pct: totalExpense > 0 ? Math.round((slot.amount / totalExpense) * 100) : 0
   }));
   const peakTimeSlot = [...timeOfDayBreakdown].sort((a, b) => b.amount - a.amount)[0] || null;
@@ -717,7 +722,7 @@ export function computeAnalytics({
         deltaAmount: previousWindow ? roundMoney(amount - prevAmount, activeDecimals) : null,
         deltaPct: previousWindow && prevAmount > 0 ? Math.round(((amount - prevAmount) / prevAmount) * 100) : null,
         count,
-        avgTicket: count > 0 ? Math.round(amount / count) : 0,
+        avgTicket: count > 0 ? roundMoney(amount / count, activeDecimals) : 0,
         pct: totalExpense > 0 ? Math.round((amount / totalExpense) * 100) : 0,
         exactShare: totalExpense > 0 ? amount / totalExpense : 0,
         budget: activeCurrency === baseHomeCurrency ? budget : 0,
@@ -818,8 +823,8 @@ export function computeAnalytics({
     .slice(0, 6)
     .map((m) => ({
       ...m,
-      amount: roundMoney(m.amount),
-      avgTicket: Math.round(m.amount / Math.max(1, m.count)),
+      amount: roundMoney(m.amount, activeDecimals),
+      avgTicket: roundMoney(m.amount / Math.max(1, m.count), activeDecimals),
       sharePct: totalExpense > 0 ? Math.round((m.amount / totalExpense) * 100) : 0
     }));
 
@@ -952,8 +957,8 @@ export function computeAnalytics({
     appCount,
     shortcutPct: filteredTx.length > 0 ? Math.round((shortcutCount / filteredTx.length) * 100) : 0,
     sourceBreakdown: {
-      app: { count: appCount, amount: roundMoney(appExpenseAmount) },
-      shortcut: { count: shortcutCount, amount: roundMoney(shortcutExpenseAmount) }
+      app: { count: appCount, amount: roundMoney(appExpenseAmount, activeDecimals) },
+      shortcut: { count: shortcutCount, amount: roundMoney(shortcutExpenseAmount, activeDecimals) }
     },
     trendBars,
     maxTrendSpend,
@@ -971,7 +976,11 @@ export function computeAnalytics({
     weekendVsWeekday,
     timeOfDayBreakdown,
     peakTimeSlot,
-    ticketBuckets,
+    ticketBuckets: {
+      micro: { ...ticketBuckets.micro, amount: roundMoney(ticketBuckets.micro.amount, activeDecimals) },
+      medium: { ...ticketBuckets.medium, amount: roundMoney(ticketBuckets.medium.amount, activeDecimals) },
+      large: { ...ticketBuckets.large, amount: roundMoney(ticketBuckets.large.amount, activeDecimals) }
+    },
     categoryBreakdown,
     incomeBreakdown,
     topMerchants,

@@ -165,3 +165,21 @@ test('sanitizeCssColor allows only valid hex or numeric rgb/rgba colors and bloc
   assert.ok(html.includes('border-left-color:#007A3D'));
   assert.ok(html.includes('background:#007A3D'));
 });
+
+test('buildStatementModel converts legacy mismatched tx.currency entries when fxRates are provided', () => {
+  const model = buildStatementModel({
+    accounts: [{ id: 'w-inr', name: 'Bank', type: 'Bank', balance: 1000, currency: 'INR', color: '#007A3D' }],
+    selectedAccountIds: ['w-inr'],
+    transactions: [
+      { id: 'tx-usd', type: 'expense', wallet_id: 'w-inr', amount: 10, currency: 'USD', created_at: '2026-12-10T09:00:00Z' }
+    ],
+    rangeKey: 'month',
+    homeCurrency: 'INR',
+    fxRates: { USD: 1, INR: 85 },
+    now: NOW
+  });
+
+  assert.equal(model.accountStatements[0].totalDebits, 850);
+  assert.equal(model.accountStatements[0].openingBalance, 1850);
+  assert.equal(model.accountStatements[0].closingBalance, 1000);
+});

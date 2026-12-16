@@ -3,6 +3,8 @@ import { roundMoney } from './analytics.js';
 import { applyChanges, insertTransactionSorted, newEntryId, sortTransactionsDesc, walletChanges } from './ledger.js';
 
 const PERMANENT_SQLSTATE_RE = /^[0-9A-Z]{5}$/;
+const PGRST_CODE_RE = /^PGRST\d{3}$/;
+const TRANSIENT_PGRST_CODES = new Set(['PGRST000', 'PGRST001', 'PGRST002', 'PGRST003']);
 export const IN_FLIGHT_LEASE_MS = 45_000;
 
 function roundOutboxMoney(value) {
@@ -60,6 +62,9 @@ export function isPermanentSyncError(error) {
   if (PERMANENT_SQLSTATE_RE.test(code)) {
     // 40001 serialization_failure / 40P01 deadlock_detected are transient and should retry.
     return code !== '40001' && code !== '40P01';
+  }
+  if (PGRST_CODE_RE.test(code)) {
+    return !TRANSIENT_PGRST_CODES.has(code);
   }
   const status = Number(error.status || error.statusCode || 0);
   if (status >= 400 && status < 500 && status !== 401 && status !== 408 && status !== 429) {
