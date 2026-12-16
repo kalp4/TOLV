@@ -303,6 +303,8 @@ test('viewport safe-area, status bar, and dock lens invariants stay intact acros
   assert.ok(indexCss.includes('--v-lens-top-offset:') && indexCss.includes('--v-lens-bottom-offset:'), 'Expected flat/tactile lens vertical offset tokens');
   assert.ok(/@layer utilities\s*\{[\s\S]*?\.app-safe-top\s*\{/.test(indexCss), '.app-safe-top must live inside @layer utilities');
   assert.equal(appJsx.includes("height: 'env(safe-area-inset-top, 0px)'"), false, 'Avoid fixed top-0 bar triggering iOS edge blur');
+  assert.equal(/<header[^>]*theme\.bg/.test(appJsx), false, 'Nested header must stay transparent over root v-bg so vignette does not compress into a dark bar');
+  assert.equal(/<aside[^>]*theme\.bg/.test(appJsx), false, 'Nested sidebar must stay transparent over root v-bg so vignette does not compress into a dark edge');
   assert.ok(themesJs.includes("meta.setAttribute('content', p.canvas)"), 'Expected in-place theme-color update');
   assert.ok(appJsx.includes('--v-dock-bottom'), 'Expected dock positioning bound to --v-dock-bottom');
   assert.ok(appJsx.includes('w-1/4 rounded-full pointer-events-none'), 'Expected inner 4-column lens track');

@@ -253,7 +253,7 @@ function WorkspaceShell() {
       {/* Desktop & iPad Landscape Left Sidebar Rail */}
       <aside
         aria-label="Workspace sidebar"
-        className={`hidden lg:flex lg:flex-col lg:w-[244px] xl:w-[268px] shrink-0 border-r px-5 pt-4 gap-4 overflow-y-auto custom-scroll ${theme.divider} ${theme.bg}`}
+        className={`hidden lg:flex lg:flex-col lg:w-[244px] xl:w-[268px] shrink-0 border-r px-5 pt-4 gap-4 overflow-y-auto custom-scroll ${theme.divider}`}
         style={{ paddingBottom: 'max(env(safe-area-inset-bottom, 0px), 20px)' }}
       >
         <div className="flex items-center justify-between gap-2 px-1">
@@ -378,7 +378,7 @@ function WorkspaceShell() {
         )}
 
         {/* Mobile & iPad Portrait Header */}
-        <header className={`relative z-20 px-5 pt-1 pb-2 flex items-center justify-between gap-2 shrink-0 lg:hidden ${theme.bg}`}>
+        <header className="relative z-20 px-5 pt-1 pb-2 flex items-center justify-between gap-2 shrink-0 lg:hidden">
           <div className="min-w-0 flex-1">
             <div className="flex items-center gap-2">
               <span className={`text-[10.5px] font-display font-semibold uppercase tracking-[0.08em] ${theme.textMuted}`}>
