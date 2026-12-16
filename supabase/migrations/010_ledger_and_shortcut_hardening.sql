@@ -6,6 +6,7 @@
 
 -- 1. Event-scoped legacy balance trigger detection (0-arg calls stay compatible via DEFAULT null)
 drop function if exists public._velo_has_legacy_balance_trigger();
+drop function if exists public._velo_has_legacy_balance_trigger(text);
 
 create or replace function public._velo_has_legacy_balance_trigger(
   p_event text default null
@@ -44,7 +45,27 @@ as $$
   );
 $$;
 
+revoke execute on function public._velo_has_legacy_balance_trigger(text) from public, anon;
+grant execute on function public._velo_has_legacy_balance_trigger(text) to authenticated, service_role;
+
 -- 2. Legacy-trigger-safe shortcut_quick_log
+-- Drop existing signature(s) first to avoid PostgreSQL 42P13 when existing functions carry legacy parameter defaults.
+drop function if exists public.shortcut_quick_log(text, numeric, text, text, text, text);
+
+do $$
+declare
+  v_sig text;
+begin
+  for v_sig in
+    select oid::regprocedure::text
+      from pg_proc
+     where pronamespace = 'public'::regnamespace
+       and proname = 'shortcut_quick_log'
+  loop
+    execute format('drop function if exists %s', v_sig);
+  end loop;
+end $$;
+
 create or replace function public.shortcut_quick_log(
   p_token text,
   p_amount numeric,
@@ -190,6 +211,7 @@ begin
 end $$;
 
 -- 3. Hardened Atomic Ledger RPCs
+drop function if exists public.ledger_commit_transaction(jsonb);
 create or replace function public.ledger_commit_transaction(
   p_tx jsonb
 )
@@ -386,6 +408,7 @@ begin
 end;
 $$;
 
+drop function if exists public.ledger_update_transaction(uuid, jsonb);
 create or replace function public.ledger_update_transaction(
   p_id uuid,
   p_fields jsonb
@@ -573,6 +596,7 @@ begin
 end;
 $$;
 
+drop function if exists public.ledger_delete_transaction(uuid);
 create or replace function public.ledger_delete_transaction(
   p_id uuid
 )
@@ -649,3 +673,12 @@ begin
   return jsonb_build_object('deleted', true);
 end;
 $$;
+
+revoke execute on function public.ledger_commit_transaction(jsonb) from public, anon;
+grant execute on function public.ledger_commit_transaction(jsonb) to authenticated, service_role;
+
+revoke execute on function public.ledger_update_transaction(uuid, jsonb) from public, anon;
+grant execute on function public.ledger_update_transaction(uuid, jsonb) to authenticated, service_role;
+
+revoke execute on function public.ledger_delete_transaction(uuid) from public, anon;
+grant execute on function public.ledger_delete_transaction(uuid) to authenticated, service_role;

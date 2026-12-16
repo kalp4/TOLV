@@ -630,7 +630,20 @@ test('regression: vercel.json CSP matches index.html inline boot script hash and
   assert.ok(mig010.includes('(t.tgtype & 4) <> 0'));
   assert.ok(mig010.includes('(t.tgtype & 16) <> 0'));
   assert.ok(mig010.includes('(t.tgtype & 8) <> 0'));
+  assert.ok(mig010.includes('drop function if exists public.shortcut_quick_log(text, numeric, text, text, text, text)'));
   assert.ok(mig010.includes('shortcut_quick_log'));
   assert.ok(mig010.includes("public._velo_has_legacy_balance_trigger('INSERT')"));
   assert.ok(mig010.includes('Transfer requires two distinct wallets'));
+  assert.ok(mig010.includes('grant execute on function public.ledger_commit_transaction(jsonb) to authenticated, service_role'));
+
+  const combinedSql = readFileSync(new URL('../supabase/all_migrations.sql', import.meta.url), 'utf8');
+  assert.ok(combinedSql.includes('create table if not exists public.user_sync_state'));
+  assert.ok(combinedSql.includes('drop function if exists public.shortcut_get_meta(text)'));
+  assert.ok(combinedSql.includes('drop function if exists public.shortcut_quick_log(text, numeric, text, text, text, text)'));
+  assert.ok(combinedSql.includes("public._velo_has_legacy_balance_trigger('INSERT')"));
+  assert.ok(combinedSql.includes('revoke all on function %s from public, anon, authenticated'));
+  assert.ok(combinedSql.includes('grant execute on function %s to service_role'));
+  assert.ok(combinedSql.includes('grant execute on function public.get_workspace_sync_digest() to authenticated, service_role'));
+  assert.ok(combinedSql.includes('grant execute on function public.ledger_commit_transaction(jsonb) to authenticated, service_role'));
+  assert.ok(combinedSql.includes('Transfer requires two distinct wallets'));
 });
