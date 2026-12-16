@@ -27,6 +27,8 @@ export {
 export {
   cleanCategoryString,
   computeAnalytics,
+  computeCurrentMonthCatTotals,
+  computePeriodPulseSummary,
   findMatchingCategoryObj,
   formatDisplayAmount,
   getCategoryAccentColor,

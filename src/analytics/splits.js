@@ -1,4 +1,4 @@
-import { getCurrencyMeta, normalizeCurrencyCode } from '../currencies.js';
+import { DEFAULT_RATES_USD, convertCurrencyAmount, getCurrencyMeta, normalizeCurrencyCode } from '../currencies.js';
 
 /** Resolve the numeric amount from a currency bucket (`amount` or `pendingOwed`). */
 export function getCurrencyBucketAmount(entry) {
@@ -216,8 +216,10 @@ export function formatNoteWithSplitTag(rawNote, splitWith) {
   return cleanNote ? `${cleanNote} [with:${cleanPerson}]` : `[with:${cleanPerson}]`;
 }
 
-export function computeSplitSummary(transactions = [], wallets = [], homeCurrency = 'INR') {
+export function computeSplitSummary(transactions = [], wallets = [], homeCurrency = 'INR', fxRates = null) {
   const baseCurrency = normalizeCurrencyCode(homeCurrency, 'INR');
+  const baseDecimals = getCurrencyMeta(baseCurrency).decimals;
+  const activeRates = fxRates || DEFAULT_RATES_USD;
   const walletCurrencyById = new Map(
     (Array.isArray(wallets) ? wallets : []).map((w) => [w.id, normalizeCurrencyCode(w?.currency, baseCurrency)])
   );
@@ -258,7 +260,6 @@ export function computeSplitSummary(transactions = [], wallets = [], homeCurrenc
   const knownPeopleSeen = new Set();
   const parentPersonByTxId = new Map();
   const pendingTotalByCurrencyMap = new Map();
-  let totalPendingOwed = 0;
   let pendingSplitCount = 0;
 
   for (const tx of transactions) {
@@ -310,7 +311,6 @@ export function computeSplitSummary(transactions = [], wallets = [], homeCurrenc
       cEntry.settledAmount = roundMoney(cEntry.settledAmount + Math.min(originalOwed, settledAmount), txDecimals);
 
       if (pendingOwed > 0) {
-        pBucket.pendingOwed = roundMoney(pBucket.pendingOwed + pendingOwed, 3);
         pBucket.pendingCount += 1;
         pBucket.pendingTxIds.push(tx.id);
         cEntry.pendingOwed = roundMoney(cEntry.pendingOwed + pendingOwed, txDecimals);
@@ -321,7 +321,6 @@ export function computeSplitSummary(transactions = [], wallets = [], homeCurrenc
     }
 
     if (pendingOwed > 0) {
-      totalPendingOwed = roundMoney(totalPendingOwed + pendingOwed, 3);
       pendingSplitCount += 1;
       pendingTotalByCurrencyMap.set(
         txCurrency,
@@ -348,10 +347,34 @@ export function computeSplitSummary(transactions = [], wallets = [], homeCurrenc
       const pendingByCurrency = byCurrency
         .filter((c) => c.pendingOwed > 0)
         .map((c) => ({ ...c, amount: c.pendingOwed }));
+      const totalOwedHome = roundMoney(
+        byCurrency.reduce(
+          (sum, c) => sum + convertCurrencyAmount(c.totalOwed, c.currency, baseCurrency, activeRates),
+          0
+        ),
+        baseDecimals
+      );
+      const settledAmountHome = roundMoney(
+        byCurrency.reduce(
+          (sum, c) => sum + convertCurrencyAmount(c.settledAmount, c.currency, baseCurrency, activeRates),
+          0
+        ),
+        baseDecimals
+      );
+      const pendingOwedHome = roundMoney(
+        pendingByCurrency.reduce(
+          (sum, c) => sum + convertCurrencyAmount(c.pendingOwed, c.currency, baseCurrency, activeRates),
+          0
+        ),
+        baseDecimals
+      );
       const primaryCurrency = pendingByCurrency[0]?.currency || byCurrency[0]?.currency || rest.currency;
       return {
         ...rest,
         currency: primaryCurrency,
+        totalOwed: totalOwedHome,
+        settledAmount: settledAmountHome,
+        pendingOwed: pendingOwedHome,
         byCurrency,
         pendingByCurrency
       };
@@ -362,6 +385,13 @@ export function computeSplitSummary(transactions = [], wallets = [], homeCurrenc
     currency,
     amount
   }));
+  const totalPendingOwed = roundMoney(
+    pendingByCurrency.reduce(
+      (sum, entry) => sum + convertCurrencyAmount(entry.amount, entry.currency, baseCurrency, activeRates),
+      0
+    ),
+    baseDecimals
+  );
 
   return {
     settlementsByParentId,
@@ -370,6 +400,7 @@ export function computeSplitSummary(transactions = [], wallets = [], homeCurrenc
     knownSplitPeople: knownPeopleOrder.slice(0, 12),
     parentPersonByTxId,
     totalPendingOwed,
+    currency: baseCurrency,
     pendingByCurrency,
     pendingSplitCount
   };

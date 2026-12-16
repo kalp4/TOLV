@@ -5,6 +5,8 @@ import { readFileSync } from 'node:fs';
 import { createConfiguredSupabaseClient } from '../src/supabaseClient.js';
 import {
   computeAnalytics,
+  computeCurrentMonthCatTotals,
+  computePeriodPulseSummary,
   computeSplitShareFromPreset,
   computeSplitSummary,
   formatTransferNote,
@@ -646,4 +648,72 @@ test('regression: vercel.json CSP matches index.html inline boot script hash and
   assert.ok(combinedSql.includes('grant execute on function public.get_workspace_sync_digest() to authenticated, service_role'));
   assert.ok(combinedSql.includes('grant execute on function public.ledger_commit_transaction(jsonb) to authenticated, service_role'));
   assert.ok(combinedSql.includes('Transfer requires two distinct wallets'));
+});
+
+test('regression: lightweight period pulse, context splitting, modular hooks, and sync/group currency guards', () => {
+  const nowIso = new Date().toISOString();
+  const categories = [{ id: 'c-food', name: 'Food', type: 'expense', icon: 'utensils' }];
+  const wallets = [{ id: 'w-kwd', name: 'KWD Wallet', currency: 'KWD', balance: 50 }];
+  const txs = [
+    {
+      id: 'tx-kwd-1',
+      type: 'expense',
+      wallet_id: 'w-kwd',
+      category_id: 'c-food',
+      amount: 10.555,
+      my_share: 5.278,
+      note: 'Lunch [with:Sam]',
+      created_at: nowIso
+    }
+  ];
+
+  const full = computeAnalytics({
+    transactions: txs,
+    categories,
+    wallets,
+    analyticsRange: 'month',
+    homeCurrency: 'KWD',
+    currencyFilter: 'KWD',
+    resolveTxCategory: (tx) => ({ category: categories[0], cleanNote: tx.note })
+  });
+  const pulse = computePeriodPulseSummary({
+    transactions: txs,
+    wallets,
+    analyticsRange: 'month',
+    homeCurrency: 'KWD',
+    currencyFilter: 'KWD'
+  });
+  const monthCatTotals = computeCurrentMonthCatTotals({
+    transactions: txs,
+    wallets,
+    resolveTxCategory: (tx) => ({ category: categories[0], cleanNote: tx.note }),
+    homeCurrency: 'KWD'
+  });
+
+  assert.equal(pulse.activeCurrency, full.activeCurrency);
+  assert.equal(pulse.windowLabel, full.windowLabel);
+  assert.equal(pulse.totalExpense, full.totalExpense);
+  assert.equal(pulse.dailyAvgExpense, full.dailyAvgExpense);
+  assert.deepEqual(monthCatTotals, full.homeMonthCatTotals);
+
+  // Structural verification of context splitting, deferred analytics, modular hooks, netSpend & shortcut reconciliation guards
+  const workspaceContextsSrc = readFileSync(new URL('../src/context/workspaceContexts.js', import.meta.url), 'utf8');
+  assert.ok(workspaceContextsSrc.includes('KeypadStateContext'));
+  assert.ok(workspaceContextsSrc.includes('LedgerStateContext'));
+  assert.ok(workspaceContextsSrc.includes('UiStateContext'));
+
+  const providerSrc = readFileSync(new URL('../src/context/WorkspaceProvider.jsx', import.meta.url), 'utf8');
+  assert.ok(!providerSrc.includes('computeAnalytics('), 'computeAnalytics must not run eagerly inside WorkspaceProvider');
+  assert.ok(providerSrc.includes('_netMap.has(rest.fallbackCurrency)'), 'groupedTransactions netSpend must not mix currencies');
+
+  const insightsSrc = readFileSync(new URL('../src/components/InsightsTab.jsx', import.meta.url), 'utf8');
+  assert.ok(insightsSrc.includes('computeAnalytics('));
+
+  const workspaceDataSrc = readFileSync(new URL('../src/hooks/useWorkspaceData.js', import.meta.url), 'utf8');
+  assert.ok(workspaceDataSrc.includes('getPendingEntitySets(readUserOutbox(uid))'));
+  assert.ok(workspaceDataSrc.includes('withUserLedgerLock'));
+
+  readFileSync(new URL('../src/hooks/useKeypadState.js', import.meta.url), 'utf8');
+  readFileSync(new URL('../src/hooks/useSplitActions.js', import.meta.url), 'utf8');
+  readFileSync(new URL('../src/hooks/useEntityCrud.js', import.meta.url), 'utf8');
 });

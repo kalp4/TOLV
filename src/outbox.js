@@ -422,6 +422,56 @@ export function compactOutboxOps(existingOps, incomingOp, { activeOpId = null, n
         continue;
       }
       if ((op.action === 'update_tx' || op.action === 'delete_tx') && op.walletId === wid) continue;
+      if (op.action === 'update_tx') {
+        const clearsDest = op.fields?.to_wallet_id === wid;
+        const hasBalanceDelta = Array.isArray(op.balanceDeltas) && op.balanceDeltas.some(([w]) => w === wid);
+        const hasRevDelta =
+          op.revDeltas &&
+          Object.values(op.revDeltas).some((pairs) => Array.isArray(pairs) && pairs.some(([w]) => w === wid));
+        if (clearsDest || hasBalanceDelta || hasRevDelta) {
+          const nextFields = clearsDest
+            ? {
+                ...op.fields,
+                to_wallet_id: null,
+                ...(Object.prototype.hasOwnProperty.call(op.fields || {}, 'to_amount') ? { to_amount: null } : {})
+              }
+            : op.fields;
+          const nextBalanceDeltas = Array.isArray(op.balanceDeltas)
+            ? op.balanceDeltas.filter(([w]) => w !== wid)
+            : op.balanceDeltas;
+          const nextRevDeltas = op.revDeltas
+            ? Object.fromEntries(
+                Object.entries(op.revDeltas).map(([revKey, pairs]) => [
+                  revKey,
+                  Array.isArray(pairs) ? pairs.filter(([w]) => w !== wid) : pairs
+                ])
+              )
+            : undefined;
+          nextOps.push({
+            ...op,
+            fields: nextFields,
+            balanceDeltas: nextBalanceDeltas,
+            ...(nextRevDeltas ? { revDeltas: nextRevDeltas } : {})
+          });
+          continue;
+        }
+      }
+      if (
+        op.action === 'delete_tx' &&
+        Array.isArray(op.reversalDeltas) &&
+        op.reversalDeltas.some(([w]) => w === wid)
+      ) {
+        const nextReversalDeltas = op.reversalDeltas.filter(([w]) => w !== wid);
+        const nextLocalReversals = Array.isArray(op.localReversalDeltas)
+          ? op.localReversalDeltas.filter(([w]) => w !== wid)
+          : undefined;
+        nextOps.push({
+          ...op,
+          reversalDeltas: nextReversalDeltas,
+          ...(nextLocalReversals ? { localReversalDeltas: nextLocalReversals } : {})
+        });
+        continue;
+      }
       nextOps.push(op);
     }
 
@@ -687,6 +737,7 @@ export function pickNextReadyOp(ops, { now = Date.now(), attemptedOpIds = new Se
     if (!op || attemptedOpIds.has(op.opId) || op.permanentError) continue;
     if (op.notBefore && now < op.notBefore) continue;
     if (op.nextAttemptAt && now < op.nextAttemptAt) continue;
+    if (op.inFlightUntil && now < op.inFlightUntil) continue;
 
     if (op.action === 'insert_tx') {
       const touchesBlockedWallet = walletChanges(op.payload || {}).some(([wid]) => blockedWalletIds.has(wid));
@@ -727,7 +778,7 @@ export function getSoonestPendingWakeupMs(ops, now = Date.now()) {
   let soonest = Infinity;
   for (const op of ops) {
     if (!op || op.permanentError) continue;
-    const target = Math.max(op.notBefore || 0, op.nextAttemptAt || 0);
+    const target = Math.max(op.notBefore || 0, op.nextAttemptAt || 0, op.inFlightUntil || 0);
     if (target > now && target < soonest) soonest = target;
   }
   return Number.isFinite(soonest) ? Math.max(50, soonest - now) : null;

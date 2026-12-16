@@ -130,36 +130,20 @@ export function formatDisplayAmount(rawAmount, currencyCode = 'INR') {
   return decimalDigits !== undefined ? `${formattedInt}.${decimalDigits}` : formattedInt;
 }
 
-export function computeAnalytics({
-  transactions,
-  categories,
-  wallets,
-  analyticsRange,
-  customStartDate,
-  customEndDate,
-  resolveTxCategory,
+function resolveAnalyticsCurrencyScope({
+  transactions = [],
+  wallets = [],
+  analyticsRange = 'week',
+  customStartDate = '',
+  customEndDate = '',
   currencyFilter = null,
-  homeCurrency = 'INR'
+  homeCurrency = 'INR',
+  now = new Date()
 }) {
-  const now = new Date();
-  const currentMonth = now.getMonth();
-  const currentYear = now.getFullYear();
-  const daysInCurrentMonth = new Date(currentYear, currentMonth + 1, 0).getDate();
-  const monthElapsedPct = Math.round((now.getDate() / daysInCurrentMonth) * 100);
-  const remainingDaysInMonth = Math.max(1, daysInCurrentMonth - now.getDate() + 1);
-
   const activeWindow = resolvePeriodWindow(analyticsRange, customStartDate, customEndDate, now);
   const windowStartMs = activeWindow.start ? activeWindow.start.getTime() : null;
   const windowEndMs = activeWindow.end.getTime();
-
-  const previousWindow = resolvePreviousPeriodWindow(analyticsRange, activeWindow, now);
-  const prevStartMs = previousWindow ? previousWindow.start.getTime() : null;
-  const prevEndMs = previousWindow ? previousWindow.end.getTime() : null;
-  const prevStartDayIdx = previousWindow ? utcDayIndex(previousWindow.start) : null;
-
   const baseHomeCurrency = normalizeCurrencyCode(homeCurrency, 'INR');
-  const categoryById = new Map(categories.map((item) => [item.id, item]));
-  const walletById = new Map(wallets.map((item) => [item.id, item]));
   const walletCurrencyById = new Map(
     wallets.map((item) => [item.id, normalizeCurrencyCode(item?.currency, baseHomeCurrency)])
   );
@@ -226,7 +210,171 @@ export function computeAnalytics({
         availableCurrencies[0]?.code ||
         baseHomeCurrency;
 
-  const activeCurrencyMeta = getCurrencyMeta(activeCurrency);
+  return {
+    activeWindow,
+    windowStartMs,
+    windowEndMs,
+    baseHomeCurrency,
+    walletCurrencyById,
+    getWalletCurrency,
+    getTxCurrency,
+    availableCurrencies,
+    activeCurrency,
+    activeCurrencyMeta: getCurrencyMeta(activeCurrency)
+  };
+}
+
+/**
+ * Lightweight period spend summary for KeypadTab's desktop Period Pulse card so saving
+ * transactions off the Insights tab avoids running the full `computeAnalytics` pipeline.
+ */
+export function computePeriodPulseSummary({
+  transactions = [],
+  wallets = [],
+  analyticsRange = 'week',
+  customStartDate = '',
+  customEndDate = '',
+  currencyFilter = null,
+  homeCurrency = 'INR'
+}) {
+  const now = new Date();
+  const {
+    activeWindow,
+    windowStartMs,
+    windowEndMs,
+    getTxCurrency,
+    availableCurrencies,
+    activeCurrency,
+    activeCurrencyMeta
+  } = resolveAnalyticsCurrencyScope({
+    transactions,
+    wallets,
+    analyticsRange,
+    customStartDate,
+    customEndDate,
+    currencyFilter,
+    homeCurrency,
+    now
+  });
+
+  const activeEntry = availableCurrencies.find((c) => c.code === activeCurrency);
+  const totalExpense = roundMoney(activeEntry?.spend || 0, activeCurrencyMeta.decimals);
+  let effectiveDays = activeWindow.daysCount;
+
+  if (!effectiveDays) {
+    let minFilteredTs = Infinity;
+    let maxFilteredTs = -Infinity;
+    for (let i = 0; i < transactions.length; i++) {
+      const tx = transactions[i];
+      if (!tx?.created_at || getTxCurrency(tx) !== activeCurrency) continue;
+      const ts = Date.parse(tx.created_at);
+      if (isNaN(ts)) continue;
+      if (windowStartMs !== null && (ts < windowStartMs || ts > windowEndMs)) continue;
+      if (ts < minFilteredTs) minFilteredTs = ts;
+      if (ts > maxFilteredTs) maxFilteredTs = ts;
+    }
+    if (minFilteredTs !== Infinity) {
+      const start = startOfDay(new Date(minFilteredTs));
+      const end = endOfDay(new Date(Math.max(maxFilteredTs, now.getTime())));
+      effectiveDays = Math.max(1, Math.round((end.getTime() - start.getTime()) / MS_PER_DAY));
+    } else {
+      effectiveDays = 1;
+    }
+  } else if (analyticsRange === 'custom' && activeWindow.end.getTime() > now.getTime()) {
+    effectiveDays = Math.max(1, utcDayIndex(endOfDay(now)) - utcDayIndex(activeWindow.start) + 1);
+  }
+
+  return {
+    activeCurrency,
+    windowLabel: activeWindow.label,
+    totalExpense,
+    dailyAvgExpense: totalExpense / Math.max(1, effectiveDays)
+  };
+}
+
+/** Lightweight current-month home-currency category spend totals for SettingsTab budget bars. */
+export function computeCurrentMonthCatTotals({
+  transactions = [],
+  wallets = [],
+  resolveTxCategory,
+  homeCurrency = 'INR'
+}) {
+  const now = new Date();
+  const currentMonth = now.getMonth();
+  const currentYear = now.getFullYear();
+  const baseHome = normalizeCurrencyCode(homeCurrency, 'INR');
+  const homeDecimals = getCurrencyMeta(baseHome).decimals;
+  const walletCurrencyById = new Map(
+    wallets.map((item) => [item.id, normalizeCurrencyCode(item?.currency, baseHome)])
+  );
+  const totals = {};
+
+  for (let i = 0; i < transactions.length; i++) {
+    const tx = transactions[i];
+    if (tx?.type !== 'expense' || !tx.created_at) continue;
+    const txDate = new Date(tx.created_at);
+    if (isNaN(txDate.getTime())) continue;
+    if (txDate.getMonth() !== currentMonth || txDate.getFullYear() !== currentYear) continue;
+    const txCurr = normalizeCurrencyCode(tx.currency || walletCurrencyById.get(tx.wallet_id), baseHome);
+    if (txCurr !== baseHome) continue;
+    const personal = getPersonalExpenseAmount(tx, homeDecimals);
+    if (personal <= 0) continue;
+    const cat = resolveTxCategory ? resolveTxCategory(tx)?.category : null;
+    const key = cat?.id || tx.category_id;
+    if (key) totals[key] = roundMoney((totals[key] || 0) + personal, homeDecimals);
+  }
+
+  return totals;
+}
+
+export function computeAnalytics({
+  transactions,
+  categories,
+  wallets,
+  analyticsRange,
+  customStartDate,
+  customEndDate,
+  resolveTxCategory,
+  currencyFilter = null,
+  homeCurrency = 'INR'
+}) {
+  const now = new Date();
+  const currentMonth = now.getMonth();
+  const currentYear = now.getFullYear();
+  const daysInCurrentMonth = new Date(currentYear, currentMonth + 1, 0).getDate();
+  const monthElapsedPct = Math.round((now.getDate() / daysInCurrentMonth) * 100);
+  const remainingDaysInMonth = Math.max(1, daysInCurrentMonth - now.getDate() + 1);
+
+  const {
+    activeWindow,
+    windowStartMs,
+    windowEndMs,
+    baseHomeCurrency,
+    walletCurrencyById,
+    getWalletCurrency,
+    getTxCurrency,
+    availableCurrencies,
+    activeCurrency,
+    activeCurrencyMeta
+  } = resolveAnalyticsCurrencyScope({
+    transactions,
+    wallets,
+    analyticsRange,
+    customStartDate,
+    customEndDate,
+    currencyFilter,
+    homeCurrency,
+    now
+  });
+
+  const previousWindow = resolvePreviousPeriodWindow(analyticsRange, activeWindow, now);
+  const prevStartMs = previousWindow ? previousWindow.start.getTime() : null;
+  const prevEndMs = previousWindow ? previousWindow.end.getTime() : null;
+  const prevStartDayIdx = previousWindow ? utcDayIndex(previousWindow.start) : null;
+
+  const categoryById = new Map(categories.map((item) => [item.id, item]));
+  const walletById = new Map(wallets.map((item) => [item.id, item]));
+
   const activeDecimals = activeCurrencyMeta.decimals;
   const homeDecimals = getCurrencyMeta(baseHomeCurrency).decimals;
   const currencyFilteredWallets = wallets.filter((w) => getWalletCurrency(w) === activeCurrency);

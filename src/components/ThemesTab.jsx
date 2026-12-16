@@ -29,7 +29,7 @@ import {
   synthesizeFullPalette
 } from '../themes';
 import { playError, playQuickChip, playSuccess, playSurprise } from '../sounds';
-import { useWorkspaceActions, useWorkspaceState } from '../hooks/useWorkspace';
+import { useUiState, useWorkspaceActions } from '../hooks/useWorkspace';
 import { SegmentedControl, SelectionChip } from './Controls';
 
 const STUDIO_VIEWS = [
@@ -392,7 +392,7 @@ const SURFACE_DEPTH_OPTIONS = [
 ];
 
 export function ThemesTab(props = {}) {
-  const wsState = useWorkspaceState();
+  const wsState = useUiState();
   const wsActions = useWorkspaceActions();
 
   const theme = props.theme ?? wsState.theme;

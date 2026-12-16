@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { useWorkspaceActions, useWorkspaceState } from '../hooks/useWorkspace';
+import { useLedgerState, useUiState, useWorkspaceActions } from '../hooks/useWorkspace';
 import { ArrowLeftRight, Check, ChevronRight, Handshake, X, Zap } from 'lucide-react';
 import { ACCOUNT_COLORS, getContrastInkColor } from '../constants';
 import { formatCurrencyAmount, getCurrencyMeta, normalizeCurrencyCode, roundForCurrency } from '../currencies';
@@ -14,6 +14,8 @@ import { playQuickChip } from '../sounds';
 import { AppIcon, CurrencyBadge } from './AppIcon';
 import { EmptyState, SegmentedControl, SelectionChip, StatementDownloadButton } from './Controls';
 
+const EMPTY_ARRAY = [];
+
 const ACTIVITY_TYPE_FILTERS = [
   { id: 'all', label: 'All', ariaLabel: 'All transactions' },
   { id: 'expense', label: 'Out', ariaLabel: 'Expenses only' },
@@ -22,43 +24,44 @@ const ACTIVITY_TYPE_FILTERS = [
 ];
 
 export function AccountsTab(props = {}) {
-  const wsState = useWorkspaceState();
+  const wsUi = useUiState();
+  const wsLedger = useLedgerState();
   const wsActions = useWorkspaceActions();
 
-  const theme = props.theme ?? wsState.theme;
-  const isDark = props.isDark ?? wsState.isDark;
-  const privacyMode = props.privacyMode ?? wsState.privacyMode;
-  const tabTransitionClass = props.tabTransitionClass ?? wsState.tabTransitionClass;
-  const accounts = props.accounts ?? wsState.accounts;
-  const homeCurrency = props.homeCurrency ?? wsState?.homeCurrency ?? 'INR';
-  const currencySymbol = props.currencySymbol ?? wsState.currencySymbol;
-  const activityAccountFilter = props.activityAccountFilter ?? wsState.activityAccountFilter;
-  const setActivityAccountFilter = props.setActivityAccountFilter ?? wsActions.setActivityAccountFilter;
-  const activitySearch = props.activitySearch ?? wsState.activitySearch;
-  const setActivitySearch = props.setActivitySearch ?? wsActions.setActivitySearch;
-  const activityTypeFilter = props.activityTypeFilter ?? wsState.activityTypeFilter;
-  const setActivityTypeFilter = props.setActivityTypeFilter ?? wsActions.setActivityTypeFilter;
-  const activitySplitOnly = props.activitySplitOnly ?? wsState.activitySplitOnly;
-  const setActivitySplitOnly = props.setActivitySplitOnly ?? wsActions.setActivitySplitOnly;
-  const activityPersonFilter = props.activityPersonFilter ?? wsState?.activityPersonFilter ?? 'all';
+  const theme = props.theme ?? wsUi?.theme;
+  const isDark = props.isDark ?? wsUi?.isDark;
+  const privacyMode = props.privacyMode ?? wsUi?.privacyMode;
+  const tabTransitionClass = props.tabTransitionClass ?? wsUi?.tabTransitionClass;
+  const accounts = props.accounts ?? wsLedger?.accounts ?? EMPTY_ARRAY;
+  const homeCurrency = props.homeCurrency ?? wsLedger?.homeCurrency ?? 'INR';
+  const currencySymbol = props.currencySymbol ?? wsLedger?.currencySymbol;
+  const activityAccountFilter = props.activityAccountFilter ?? wsLedger?.activityAccountFilter;
+  const setActivityAccountFilter = props.setActivityAccountFilter ?? wsActions?.setActivityAccountFilter;
+  const activitySearch = props.activitySearch ?? wsLedger?.activitySearch;
+  const setActivitySearch = props.setActivitySearch ?? wsActions?.setActivitySearch;
+  const activityTypeFilter = props.activityTypeFilter ?? wsLedger?.activityTypeFilter;
+  const setActivityTypeFilter = props.setActivityTypeFilter ?? wsActions?.setActivityTypeFilter;
+  const activitySplitOnly = props.activitySplitOnly ?? wsLedger?.activitySplitOnly;
+  const setActivitySplitOnly = props.setActivitySplitOnly ?? wsActions?.setActivitySplitOnly;
+  const activityPersonFilter = props.activityPersonFilter ?? wsLedger?.activityPersonFilter ?? 'all';
   const setActivityPersonFilter = props.setActivityPersonFilter ?? wsActions?.setActivityPersonFilter ?? null;
   const onSettlePersonSplits = props.onSettlePersonSplits ?? wsActions?.settlePersonSplits ?? null;
   const onClearPersonSplits = props.onClearPersonSplits ?? wsActions?.clearPersonSplits ?? null;
-  const splitSummary = props.splitSummary ?? wsState.splitSummary;
-  const matchingSummary = props.matchingSummary ?? wsState?.matchingSummary ?? null;
-  const groupedTransactions = props.groupedTransactions ?? wsState.groupedTransactions;
-  const visibleCount = props.visibleCount ?? wsState.visibleCount;
-  const totalMatchedCount = props.totalMatchedCount ?? wsState.totalMatchedCount;
-  const hasMore = props.hasMore ?? wsState.hasMoreActivity;
-  const onLoadMore = props.onLoadMore ?? wsActions.loadMoreActivity;
-  const resolveTxCategory = props.resolveTxCategory ?? wsActions.resolveTxCategory;
-  const onOpenEditAccount = props.onOpenEditAccount ?? wsActions.openEditAccountModal;
-  const onOpenNewAccount = props.onOpenNewAccount ?? wsActions.openNewAccountModal;
-  const onOpenEditTransaction = props.onOpenEditTransaction ?? wsActions.openEditTransactionModal;
+  const splitSummary = props.splitSummary ?? wsLedger?.splitSummary;
+  const matchingSummary = props.matchingSummary ?? wsLedger?.matchingSummary ?? null;
+  const groupedTransactions = props.groupedTransactions ?? wsLedger?.groupedTransactions;
+  const visibleCount = props.visibleCount ?? wsLedger?.visibleCount;
+  const totalMatchedCount = props.totalMatchedCount ?? wsLedger?.totalMatchedCount;
+  const hasMore = props.hasMore ?? wsLedger?.hasMoreActivity;
+  const onLoadMore = props.onLoadMore ?? wsActions?.loadMoreActivity;
+  const resolveTxCategory = props.resolveTxCategory ?? wsActions?.resolveTxCategory;
+  const onOpenEditAccount = props.onOpenEditAccount ?? wsActions?.openEditAccountModal;
+  const onOpenNewAccount = props.onOpenNewAccount ?? wsActions?.openNewAccountModal;
+  const onOpenEditTransaction = props.onOpenEditTransaction ?? wsActions?.openEditTransactionModal;
   const onOpenStatement =
     props.onOpenStatement ??
     (() =>
-      wsActions.openStatementModal({
+      wsActions?.openStatementModal({
         initialAccountIds: activityAccountFilter !== 'all' ? [activityAccountFilter] : null
       }));
   const accountById = useMemo(() => new Map(accounts.map((item) => [item.id, item])), [accounts]);
@@ -140,13 +143,19 @@ export function AccountsTab(props = {}) {
     : selectedPersonPrimaryCurrency;
   const activeClearEntry =
     selectedPerson?.pendingByCurrency?.find((c) => c.currency === activeClearCurrency) ||
-    (selectedPerson ? { currency: activeClearCurrency, amount: selectedPerson.pendingOwed } : null);
+    (selectedPerson && !selectedPerson.pendingByCurrency?.length
+      ? { currency: activeClearCurrency, amount: selectedPerson.pendingOwed }
+      : null);
   const activeClearAmount = getCurrencyBucketAmount(activeClearEntry);
 
+  const hasAnyPendingSplits = Boolean(
+    splitSummary?.pendingSplitCount > 0 || splitSummary?.totalPendingOwed > 0
+  );
+
   const renderSplitBanner = (visibilityClass) =>
-    (splitSummary?.totalPendingOwed > 0 || activitySplitOnly || personBalances.length > 0) && (
+    (hasAnyPendingSplits || activitySplitOnly || personBalances.length > 0) && (
       <div className={`shrink-0 w-full ${visibilityClass} flex-col gap-1.5`}>
-        {(splitSummary?.totalPendingOwed > 0 || activitySplitOnly) && (
+        {(hasAnyPendingSplits || activitySplitOnly) && (
           <button
             type="button"
             aria-pressed={activitySplitOnly}
@@ -218,12 +227,12 @@ export function AccountsTab(props = {}) {
                     className={`tabular-nums ${
                       active
                         ? 'opacity-90'
-                        : person.pendingOwed > 0
+                        : person.pendingCount > 0 || person.pendingOwed > 0
                         ? theme.transferText
                         : theme.incomeText
                     }`}
                   >
-                    {person.pendingOwed > 0 ? (
+                    {person.pendingCount > 0 || person.pendingOwed > 0 ? (
                       formatMultiCurrencyList(
                         person.pendingByCurrency?.length
                           ? person.pendingByCurrency
@@ -239,7 +248,9 @@ export function AccountsTab(props = {}) {
           </div>
         )}
 
-        {selectedPerson && selectedPerson.pendingOwed > 0 && (onSettlePersonSplits || onClearPersonSplits) && (
+        {selectedPerson &&
+          (selectedPerson.pendingCount > 0 || selectedPerson.pendingOwed > 0) &&
+          (onSettlePersonSplits || onClearPersonSplits) && (
           <div className={`p-2.5 rounded-2xl space-y-2 ${theme.card}`}>
             <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
               <div className="min-w-0">
@@ -301,6 +312,8 @@ export function AccountsTab(props = {}) {
                       const pendingEntry = selectedPerson.pendingByCurrency?.find((c) => c.currency === walletCurr);
                       const pendingAmt = pendingEntry
                         ? getCurrencyBucketAmount(pendingEntry)
+                        : selectedPerson.pendingByCurrency?.length
+                        ? 0
                         : selectedPerson.pendingOwed;
                       setSettleAmountInput(String(pendingAmt || ''));
                       setSettlingPersonKey((prev) => (prev === selectedPerson.key ? null : selectedPerson.key));

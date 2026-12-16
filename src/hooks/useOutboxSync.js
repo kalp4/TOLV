@@ -400,6 +400,7 @@ export function useOutboxSync({
     flushingOutboxRef,
     broadcastSyncEvent,
     mutateOutbox,
+    withUserLedgerLock,
     scheduleOutboxDrain,
     flushOutbox,
     enqueueOutboxOp

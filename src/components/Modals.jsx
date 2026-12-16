@@ -10,7 +10,7 @@ import {
   RotateCw
 } from 'lucide-react';
 import { ACCOUNT_COLORS, ACCOUNT_TYPES, CHART_COLORS } from '../constants';
-import { useWorkspaceActions, useWorkspaceState } from '../hooks/useWorkspace';
+import { useLedgerState, useUiState, useWorkspaceActions } from '../hooks/useWorkspace';
 import {
   convertCurrencyAmount,
   DEFAULT_RATES_USD,
@@ -59,21 +59,22 @@ function formatLocalDateInput(isoTimestamp) {
 }
 
 export function AccountModal(props = {}) {
-  const wsState = useWorkspaceState();
+  const wsUi = useUiState();
+  const wsLedger = useLedgerState();
   const wsActions = useWorkspaceActions();
 
-  const theme = props.theme ?? wsState.theme;
-  const account = props.account !== undefined ? props.account : wsState?.accountDraft?.account || null;
-  const homeCurrency = props.homeCurrency ?? wsState?.homeCurrency ?? 'INR';
+  const theme = props.theme ?? wsUi?.theme;
+  const account = props.account !== undefined ? props.account : wsUi?.accountDraft?.account || null;
+  const homeCurrency = props.homeCurrency ?? wsLedger?.homeCurrency ?? 'INR';
   const extraCurrencyCodes =
-    props.extraCurrencyCodes ?? Object.keys(wsState?.fxRates || {});
-  const pendingDeleteId = props.pendingDeleteId ?? wsState.pendingDeleteId;
+    props.extraCurrencyCodes ?? Object.keys(wsLedger?.fxRates || {});
+  const pendingDeleteId = props.pendingDeleteId ?? wsUi?.pendingDeleteId;
   const busy = props.busy ?? false;
-  const onSave = props.onSave ?? wsActions.saveAccount;
+  const onSave = props.onSave ?? wsActions?.saveAccount;
   const onDelete =
     props.onDelete ??
-    ((id) => wsActions.confirmOrRunDelete(id, () => wsActions.deleteAccount(id)));
-  const onClose = props.onClose ?? wsActions.closeAccountModal;
+    ((id) => wsActions?.confirmOrRunDelete(id, () => wsActions?.deleteAccount(id)));
+  const onClose = props.onClose ?? wsActions?.closeAccountModal;
   const isEditing = Boolean(account?.id);
   const initialBalance = Number(account?.balance || 0);
   const [name, setName] = useState(account?.name || '');
@@ -244,22 +245,23 @@ export function AccountModal(props = {}) {
 }
 
 export function CategoryModal(props = {}) {
-  const wsState = useWorkspaceState();
+  const wsUi = useUiState();
+  const wsLedger = useLedgerState();
   const wsActions = useWorkspaceActions();
 
-  const theme = props.theme ?? wsState.theme;
-  const homeCurrency = props.homeCurrency ?? wsState?.homeCurrency ?? 'INR';
+  const theme = props.theme ?? wsUi?.theme;
+  const homeCurrency = props.homeCurrency ?? wsLedger?.homeCurrency ?? 'INR';
   const category =
-    props.category !== undefined ? props.category : wsState?.categoryDraft?.category || null;
+    props.category !== undefined ? props.category : wsUi?.categoryDraft?.category || null;
   const defaultType =
-    props.defaultType ?? wsState?.categoryDraft?.defaultType ?? 'expense';
-  const pendingDeleteId = props.pendingDeleteId ?? wsState.pendingDeleteId;
+    props.defaultType ?? wsUi?.categoryDraft?.defaultType ?? 'expense';
+  const pendingDeleteId = props.pendingDeleteId ?? wsUi?.pendingDeleteId;
   const busy = props.busy ?? false;
-  const onSave = props.onSave ?? wsActions.saveCategory;
+  const onSave = props.onSave ?? wsActions?.saveCategory;
   const onDelete =
     props.onDelete ??
-    ((id) => wsActions.confirmOrRunDelete(id, () => wsActions.deleteCategory(id)));
-  const onClose = props.onClose ?? wsActions.closeCategoryModal;
+    ((id) => wsActions?.confirmOrRunDelete(id, () => wsActions?.deleteCategory(id)));
+  const onClose = props.onClose ?? wsActions?.closeCategoryModal;
   const isEditing = Boolean(category?.id);
   const [name, setName] = useState(category?.name || '');
   const [type, setType] = useState(category?.type || defaultType);
@@ -411,29 +413,30 @@ function deriveInitialSplitState(transaction, decimals = 2) {
 }
 
 export function TransactionModal(props = {}) {
-  const wsState = useWorkspaceState();
+  const wsUi = useUiState();
+  const wsLedger = useLedgerState();
   const wsActions = useWorkspaceActions();
 
-  const theme = props.theme ?? wsState.theme;
-  const transaction = props.transaction ?? wsState.editingTransaction;
-  const homeCurrency = props.homeCurrency ?? wsState?.homeCurrency ?? 'INR';
-  const fxRates = props.fxRates ?? wsState?.fxRates ?? null;
-  const currencySymbol = props.currencySymbol ?? wsState.currencySymbol;
-  const wallets = props.wallets ?? wsState.accounts;
-  const categories = props.categories ?? wsState.categories;
-  const splitSummary = props.splitSummary ?? wsState.splitSummary;
-  const allTransactions = props.allTransactions ?? wsState?.transactions ?? [];
-  const pendingDeleteId = props.pendingDeleteId ?? wsState.pendingDeleteId;
+  const theme = props.theme ?? wsUi?.theme;
+  const transaction = props.transaction ?? wsUi?.editingTransaction;
+  const homeCurrency = props.homeCurrency ?? wsLedger?.homeCurrency ?? 'INR';
+  const fxRates = props.fxRates ?? wsLedger?.fxRates ?? null;
+  const currencySymbol = props.currencySymbol ?? wsLedger?.currencySymbol;
+  const wallets = props.wallets ?? wsLedger?.accounts ?? [];
+  const categories = props.categories ?? wsLedger?.categories ?? [];
+  const splitSummary = props.splitSummary ?? wsLedger?.splitSummary;
+  const allTransactions = props.allTransactions ?? wsLedger?.transactions ?? [];
+  const pendingDeleteId = props.pendingDeleteId ?? wsUi?.pendingDeleteId;
   const busy = props.busy ?? false;
-  const onSave = props.onSave ?? wsActions.saveEditedTransaction;
-  const onRecordSettlement = props.onRecordSettlement ?? wsActions.recordSettlement;
-  const onClearSplit = props.onClearSplit ?? wsActions.clearSingleSplit;
+  const onSave = props.onSave ?? wsActions?.saveEditedTransaction;
+  const onRecordSettlement = props.onRecordSettlement ?? wsActions?.recordSettlement;
+  const onClearSplit = props.onClearSplit ?? wsActions?.clearSingleSplit;
   const onSelectTransaction =
-    props.onSelectTransaction ?? wsActions.selectEditingTransaction;
+    props.onSelectTransaction ?? wsActions?.selectEditingTransaction;
   const onDelete =
     props.onDelete ??
-    ((id) => wsActions.confirmOrRunDelete(id, () => wsActions.deleteTransaction(id)));
-  const onClose = props.onClose ?? wsActions.closeEditTransactionModal;
+    ((id) => wsActions?.confirmOrRunDelete(id, () => wsActions?.deleteTransaction(id)));
+  const onClose = props.onClose ?? wsActions?.closeEditTransactionModal;
   const isSettlement = isSettlementTx(transaction);
   const parentSplitTx = isSettlement
     ? allTransactions.find((item) => item.id === transaction.split_parent_id) || null

@@ -17,6 +17,7 @@ import {
 import {
   applyOutboxOverlay,
   getOutboxOpToken,
+  getPendingEntitySets,
   readUserOutbox,
   reconcileCachedWorkspace
 } from '../outbox';
@@ -92,6 +93,7 @@ export function useWorkspaceData({
   outboxRef,
   flushingOutboxRef,
   broadcastSyncEvent,
+  withUserLedgerLock = (task) => task(),
   scheduleOutboxDrain,
   flushOutbox,
   homeCurrency,
@@ -396,47 +398,70 @@ export function useWorkspaceData({
     };
   }, [userId, flushPendingThemeTimer, flushPendingCurrencyTimer]);
 
-  const reconcileShortcutNotes = useCallback((rows, activeCategories) => {
-    const fallbackCategoryId = activeCategories[0]?.id;
-    const shortcutReconciliations = [];
-    const mapped = rows.map((tx) => {
-      const { cleanNote, tagCategoryName } = parseShortcutCategoryTag(tx.note);
-      if (tagCategoryName) {
-        const matched = findMatchingCategoryObj(tagCategoryName, activeCategories);
-        const nextCatId = matched ? matched.id : tx.category_id;
-        if (nextCatId !== tx.category_id || cleanNote !== tx.note) {
-          shortcutReconciliations.push({ id: tx.id, category_id: nextCatId, note: cleanNote });
-          return { ...tx, category_id: nextCatId, note: cleanNote };
-        }
-      } else if (tx.source === 'shortcut' && tx.category_id === fallbackCategoryId && cleanNote) {
-        const inferred = findMatchingCategoryObj(cleanNote, activeCategories);
-        if (inferred && inferred.id !== fallbackCategoryId) {
-          const strippedNote =
-            cleanCategoryString(cleanNote) === cleanCategoryString(inferred.name) ? '' : cleanNote;
-          shortcutReconciliations.push({ id: tx.id, category_id: inferred.id, note: strippedNote });
-          return { ...tx, category_id: inferred.id, note: strippedNote };
-        }
-      }
-      return tx;
-    });
-
-    if (shortcutReconciliations.length > 0) {
-      (async () => {
-        for (let i = 0; i < shortcutReconciliations.length; i += 5) {
-          const chunk = shortcutReconciliations.slice(i, i + 5);
-          await Promise.all(
-            chunk.map((u) =>
+  const flushShortcutPatches = useCallback(
+    (uid, patches) => {
+      if (!uid || !Array.isArray(patches) || patches.length === 0) return;
+      withUserLedgerLock(async () => {
+        let appliedCount = 0;
+        for (let i = 0; i < patches.length; i += 5) {
+          if (!mountedRef.current || activeUserIdRef.current !== uid) return;
+          const livePending = getPendingEntitySets(readUserOutbox(uid)).pendingTxIds;
+          const safeChunk = patches.slice(i, i + 5).filter((u) => !livePending.has(u.id));
+          if (safeChunk.length === 0) continue;
+          const results = await Promise.all(
+            safeChunk.map((u) =>
               supabase
                 .from('transactions')
                 .update({ category_id: u.category_id, note: u.note })
                 .eq('id', u.id)
+                .eq('user_id', uid)
             )
           );
+          appliedCount += results.filter((res) => !res?.error).length;
         }
-      })().catch(() => {});
-    }
-    return mapped;
-  }, []);
+        if (appliedCount > 0 && mountedRef.current && activeUserIdRef.current === uid) {
+          committedEpochRef.current += 1;
+          dataVersionRef.current += 1;
+        }
+      }).catch(() => {});
+    },
+    [withUserLedgerLock, mountedRef, committedEpochRef, dataVersionRef]
+  );
+
+  const reconcileShortcutNotes = useCallback(
+    (rows, activeCategories, uid = activeUserIdRef.current, collectPatches = null) => {
+      const { pendingTxIds } = uid ? getPendingEntitySets(readUserOutbox(uid)) : { pendingTxIds: new Set() };
+      const fallbackCategoryId = activeCategories[0]?.id;
+      const shortcutReconciliations = collectPatches || [];
+      const mapped = rows.map((tx) => {
+        if (!tx || pendingTxIds.has(tx.id)) return tx;
+        const { cleanNote, tagCategoryName } = parseShortcutCategoryTag(tx.note);
+        if (tagCategoryName) {
+          const matched = findMatchingCategoryObj(tagCategoryName, activeCategories);
+          const nextCatId = matched ? matched.id : tx.category_id;
+          if (nextCatId !== tx.category_id || cleanNote !== tx.note) {
+            shortcutReconciliations.push({ id: tx.id, category_id: nextCatId, note: cleanNote });
+            return { ...tx, category_id: nextCatId, note: cleanNote };
+          }
+        } else if (tx.source === 'shortcut' && tx.category_id === fallbackCategoryId && cleanNote) {
+          const inferred = findMatchingCategoryObj(cleanNote, activeCategories);
+          if (inferred && inferred.id !== fallbackCategoryId) {
+            const strippedNote =
+              cleanCategoryString(cleanNote) === cleanCategoryString(inferred.name) ? '' : cleanNote;
+            shortcutReconciliations.push({ id: tx.id, category_id: inferred.id, note: strippedNote });
+            return { ...tx, category_id: inferred.id, note: strippedNote };
+          }
+        }
+        return tx;
+      });
+
+      if (!collectPatches && shortcutReconciliations.length > 0 && uid) {
+        flushShortcutPatches(uid, shortcutReconciliations);
+      }
+      return mapped;
+    },
+    [flushShortcutPatches]
+  );
 
   const backfillOlderPagesInBackground = useCallback(
     async (
@@ -450,6 +475,7 @@ export function useWorkspaceData({
       backfillInFlightRef.current = true;
       try {
         let olderRows = [];
+        const shortcutPatches = [];
         for (let offset = startOffset; offset < TX_MAX_ROWS; offset += TX_PAGE_SIZE) {
           if (
             !mountedRef.current ||
@@ -468,7 +494,7 @@ export function useWorkspaceData({
           if (txRes.error) return;
           const batch = Array.isArray(txRes.data) ? txRes.data : [];
           if (batch.length > 0) {
-            olderRows = olderRows.concat(reconcileShortcutNotes(batch, activeCategories));
+            olderRows = olderRows.concat(reconcileShortcutNotes(batch, activeCategories, uid, shortcutPatches));
           }
           if (batch.length < TX_PAGE_SIZE) break;
         }
@@ -500,6 +526,7 @@ export function useWorkspaceData({
         dataVersionRef.current += 1;
         setAccounts(overlaid.wallets);
         setTransactions(overlaid.transactions);
+        flushShortcutPatches(uid, shortcutPatches);
         broadcastSyncEvent('workspace_synced');
       } finally {
         if (activeUserIdRef.current === uid) {
@@ -512,6 +539,7 @@ export function useWorkspaceData({
       committedEpochRef,
       dataVersionRef,
       reconcileShortcutNotes,
+      flushShortcutPatches,
       broadcastSyncEvent
     ]
   );
@@ -705,7 +733,8 @@ export function useWorkspaceData({
           }
         }
 
-        fetchedTx = reconcileShortcutNotes(fetchedTx, fetchedCategories);
+        const headShortcutPatches = [];
+        fetchedTx = reconcileShortcutNotes(fetchedTx, fetchedCategories, uid, headShortcutPatches);
 
         if (!mountedRef.current || activeUserIdRef.current !== uid) return false;
         // If an outbox write committed concurrently mid-fetch, schedule a quick re-pull instead of merging a stale snapshot.
@@ -795,6 +824,7 @@ export function useWorkspaceData({
         setAccounts(overlaid.wallets);
         setCategories(overlaid.categories);
         setTransactions(overlaid.transactions);
+        flushShortcutPatches(uid, headShortcutPatches);
         onWalletsSyncedRef.current?.(overlaid.wallets);
         broadcastSyncEvent('workspace_synced');
 
@@ -854,6 +884,7 @@ export function useWorkspaceData({
       flushOutbox,
       scheduleOutboxDrain,
       reconcileShortcutNotes,
+      flushShortcutPatches,
       backfillOlderPagesInBackground,
       reconcileRemoteCurrency,
       reconcileRemoteTheme,

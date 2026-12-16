@@ -3,7 +3,7 @@ import { Moon, Sun } from 'lucide-react';
 import { isSupabaseConfigured, supabase, supabaseConfigError } from './supabaseClient';
 import { NAV_TABS } from './constants';
 import { formatCurrencyAmount } from './currencies';
-import { getInitialSyncSession, hasOAuthParamsInUrl } from './analytics';
+import { getInitialSyncSession, hasOAuthParamsInUrl, resolvePeriodWindow } from './analytics';
 import { clearFullWorkspaceIdb, clearHotCachedWorkspace, readHotCachedWorkspace } from './storage';
 import { playQuickChip } from './sounds';
 import { CurrencyBadge } from './components/AppIcon';
@@ -11,7 +11,7 @@ import { BrandLogo, NavIcon } from './components/Controls';
 import { AuthScreen } from './components/AuthScreen';
 import { KeypadTab } from './components/KeypadTab';
 import { WorkspaceProvider } from './context/WorkspaceProvider';
-import { useWorkspaceActions, useWorkspaceState } from './hooks/useWorkspace';
+import { useLedgerState, useUiState, useWorkspaceActions } from './hooks/useWorkspace';
 import { isSafeToReloadForSw, registerSwReloadListener } from './hooks/workspaceHelpers';
 
 const AccountsTab = lazy(() => import('./components/AccountsTab').then((m) => ({ default: m.AccountsTab })));
@@ -81,7 +81,8 @@ class ErrorBoundary extends React.Component {
 }
 
 function WorkspaceShell() {
-  const state = useWorkspaceState();
+  const uiState = useUiState();
+  const ledgerState = useLedgerState();
   const actions = useWorkspaceActions();
 
   const {
@@ -97,10 +98,6 @@ function WorkspaceShell() {
     navActiveTab,
     scrubProgress,
     privacyMode,
-    accounts,
-    matchingTransactions,
-    analyticsData,
-    outbox,
     isSyncing,
     dbError,
     isOnline,
@@ -108,13 +105,22 @@ function WorkspaceShell() {
     accountDraft,
     categoryDraft,
     editingTransaction,
-    statementDraft,
+    statementDraft
+  } = uiState;
+
+  const {
+    accounts,
+    matchingTransactions,
+    analyticsRange,
+    customStartDate,
+    customEndDate,
+    outbox,
     homeCurrencyMeta,
     hasMultiCurrencyBalances,
     combinedHomeBalance,
     primaryBalanceEntry,
     secondaryBalanceEntries
-  } = state;
+  } = ledgerState;
 
   if ((isAuthChecking && !session) || (isLoggingIn && !session)) {
     return (
@@ -221,10 +227,15 @@ function WorkspaceShell() {
     </button>
   );
 
+  const analyticsWindowLabel =
+    activeTab === 'analytics'
+      ? resolvePeriodWindow(analyticsRange, customStartDate, customEndDate)?.label || ''
+      : '';
+
   const desktopTabMeta = {
     pad: { title: 'Keypad', subtitle: 'Type digits on your keyboard · Enter to save' },
     wallets: { title: 'Accounts', subtitle: `${accounts.length} wallets · ${matchingTransactions.length} entries` },
-    analytics: { title: 'Insights', subtitle: analyticsData.windowLabel },
+    analytics: { title: 'Insights', subtitle: analyticsWindowLabel },
     settings: { title: 'Settings', subtitle: 'iOS Shortcut setup, categories & preferences' },
     themes: { title: 'Theme Studio', subtitle: 'Select curated palettes or design your own custom theme' }
   }[activeTab] || { title: 'Tolv', subtitle: '' };

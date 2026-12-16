@@ -2,10 +2,10 @@ import React, { useCallback, useDeferredValue, useEffect, useMemo, useRef, useSt
 import { supabase } from '../supabaseClient';
 import { NAV_TABS, PRIVACY_KEY, SAVED_ACCOUNTS_KEY, SOUND_KEY } from '../constants';
 import { getCurrencyMeta, normalizeCurrencyCode, roundForCurrency } from '../currencies';
-import { computeAnalytics, createDayGroupFormatter, getPersonalExpenseAmount, getTransferReceiveAmount, isSettlementTx } from '../analytics';
+import { createDayGroupFormatter, getPersonalExpenseAmount, getTransferReceiveAmount, isSettlementTx } from '../analytics';
 import { readHotCachedWorkspace } from '../storage';
 import { playDelete, playError, playQuickChip, playSuccess, playTabSwitch, setSoundEnabled, unlockAudio } from '../sounds';
-import { WorkspaceActionsContext, WorkspaceStateContext } from './workspaceContexts';
+import { KeypadStateContext, LedgerStateContext, UiStateContext, WorkspaceActionsContext } from './workspaceContexts';
 import { formatLocalDate, getTodayDateString, mergeSavedProfileList } from '../hooks/workspaceHelpers';
 import { useOutboxSync } from '../hooks/useOutboxSync';
 import { useThemeSync } from '../hooks/useThemeSync';
@@ -110,6 +110,7 @@ export function WorkspaceProvider({
     outboxRef: outboxHook.outboxRef,
     flushingOutboxRef: outboxHook.flushingOutboxRef,
     broadcastSyncEvent: outboxHook.broadcastSyncEvent,
+    withUserLedgerLock: outboxHook.withUserLedgerLock,
     scheduleOutboxDrain: outboxHook.scheduleOutboxDrain,
     flushOutbox: outboxHook.flushOutbox,
     homeCurrency: currencyHook.homeCurrency,
@@ -503,7 +504,7 @@ export function WorkspaceProvider({
   // Activity Filter & Analytics Derived Views
   const deferredSearch = useDeferredValue(activitySearch);
   const { accountById, resolveTxCategory, splitSummary } = actionHook;
-  const { accounts, categories, transactions } = dataHook;
+  const { transactions } = dataHook;
   const { homeCurrency } = currencyHook;
 
   const matchingTransactions = useMemo(() => {
@@ -644,7 +645,7 @@ export function WorkspaceProvider({
     matchingTransactions.slice(0, activityLimit).forEach((tx) => {
       const label = formatDayLabel(tx.created_at);
       if (!byLabel.has(label)) {
-        const entry = { label, items: [], netSpend: 0, fallbackCurrency: scopedCurrency, _netMap: new Map() };
+        const entry = { label, items: [], fallbackCurrency: scopedCurrency, _netMap: new Map() };
         byLabel.set(label, entry);
         groups.push(entry);
       }
@@ -655,55 +656,38 @@ export function WorkspaceProvider({
       const code = normalizeCurrencyCode(tx.currency || srcAcct?.currency || homeCurrency, homeCurrency);
       const amt = Number(tx.amount) || 0;
       if (tx.type === 'expense') {
-        target.netSpend = roundForCurrency(target.netSpend - amt, code);
         target._netMap.set(code, roundForCurrency((target._netMap.get(code) || 0) - amt, code));
       } else if (tx.type === 'income') {
-        target.netSpend = roundForCurrency(target.netSpend + amt, code);
         target._netMap.set(code, roundForCurrency((target._netMap.get(code) || 0) + amt, code));
       } else if (tx.type === 'transfer' && isAccountScoped) {
         if (tx.wallet_id === activityAccountFilter) {
-          target.netSpend = roundForCurrency(target.netSpend - amt, code);
           target._netMap.set(code, roundForCurrency((target._netMap.get(code) || 0) - amt, code));
         }
         if (tx.to_wallet_id === activityAccountFilter) {
           const destCode = normalizeCurrencyCode(destAcct?.currency || code, code);
           const recv = getTransferReceiveAmount(tx);
-          target.netSpend = roundForCurrency(target.netSpend + recv, destCode);
           target._netMap.set(destCode, roundForCurrency((target._netMap.get(destCode) || 0) + recv, destCode));
         }
       }
     });
-    return groups.map(({ _netMap, ...rest }) => ({
-      ...rest,
-      netByCurrency: Array.from(_netMap.entries()).map(([currency, net]) => ({ currency, net }))
-    }));
+    return groups.map(({ _netMap, ...rest }) => {
+      const netByCurrency = Array.from(_netMap.entries()).map(([currency, net]) => ({ currency, net }));
+      // Keep single-currency days exact and prevent mixed-currency raw sums in netSpend.
+      const netSpend =
+        netByCurrency.length === 0
+          ? 0
+          : netByCurrency.length === 1
+          ? netByCurrency[0].net
+          : _netMap.has(rest.fallbackCurrency)
+          ? _netMap.get(rest.fallbackCurrency)
+          : null;
+      return {
+        ...rest,
+        netSpend,
+        netByCurrency
+      };
+    });
   }, [matchingTransactions, activityLimit, activityAccountFilter, accountById, homeCurrency]);
-
-  const analyticsData = useMemo(
-    () =>
-      computeAnalytics({
-        transactions,
-        categories,
-        wallets: accounts,
-        analyticsRange,
-        customStartDate,
-        customEndDate,
-        resolveTxCategory,
-        currencyFilter: analyticsCurrency,
-        homeCurrency
-      }),
-    [
-      transactions,
-      categories,
-      accounts,
-      analyticsRange,
-      customStartDate,
-      customEndDate,
-      resolveTxCategory,
-      analyticsCurrency,
-      homeCurrency
-    ]
-  );
 
   const navActiveTab = activeTab === 'themes' ? 'settings' : activeTab;
   const tabTransitionClass = tabDirection === 'right' ? 'animate-tab-right' : 'animate-tab-left';
@@ -714,7 +698,137 @@ export function WorkspaceProvider({
       actionHook.statementDraft
   );
 
-  const stateValue = useMemo(
+  const keypadStateValue = useMemo(
+    () => ({
+      entryType: actionHook.entryType,
+      amountStr: actionHook.amountStr,
+      transferReceiveAmount: actionHook.transferReceiveAmount,
+      entryDate: actionHook.entryDate,
+      todayDateStr: actionHook.todayDateStr,
+      selectedAccountId: actionHook.selectedAccountId,
+      destinationAccountId: actionHook.destinationAccountId,
+      selectedCategoryId: actionHook.selectedCategoryId,
+      note: actionHook.note,
+      splitConfig: actionHook.splitConfig,
+      isAmountAnimating: actionHook.isAmountAnimating,
+      noteInputRef: actionHook.noteInputRef,
+      selectedAccount: actionHook.selectedAccount,
+      filteredCategories: actionHook.filteredCategories,
+      recurringPresets: actionHook.recurringPresets,
+      formattedDisplayAmount: actionHook.formattedDisplayAmount,
+      amountFontSizeClass: actionHook.amountFontSizeClass
+    }),
+    [
+      actionHook.entryType,
+      actionHook.amountStr,
+      actionHook.transferReceiveAmount,
+      actionHook.entryDate,
+      actionHook.todayDateStr,
+      actionHook.selectedAccountId,
+      actionHook.destinationAccountId,
+      actionHook.selectedCategoryId,
+      actionHook.note,
+      actionHook.splitConfig,
+      actionHook.isAmountAnimating,
+      actionHook.noteInputRef,
+      actionHook.selectedAccount,
+      actionHook.filteredCategories,
+      actionHook.recurringPresets,
+      actionHook.formattedDisplayAmount,
+      actionHook.amountFontSizeClass
+    ]
+  );
+
+  const recentTransactions = useMemo(
+    () => dataHook.transactions.slice(0, 12),
+    [dataHook.transactions]
+  );
+
+  const ledgerStateValue = useMemo(
+    () => ({
+      // Currency
+      homeCurrency: currencyHook.homeCurrency,
+      walletCurrencies: currencyHook.walletCurrencies,
+      fxRatesState: currencyHook.fxRatesState,
+      fxRates: currencyHook.fxRatesState.rates,
+      fxRatesUpdatedAt: currencyHook.fxRatesState.updatedAt,
+      // Workspace Data
+      settings: dataHook.settings,
+      accounts: dataHook.accounts,
+      categories: dataHook.categories,
+      transactions: dataHook.transactions,
+      recentTransactions,
+      outbox: outboxHook.outbox,
+      pendingSyncCount: outboxHook.outbox.length,
+      // Derived Ledger Projections & Filters
+      homeCurrencyMeta: actionHook.homeCurrencyMeta,
+      currencySymbol: actionHook.currencySymbol,
+      totalsByCurrency: actionHook.totalsByCurrency,
+      hasMultiCurrencyBalances: actionHook.hasMultiCurrencyBalances,
+      combinedHomeBalance: actionHook.combinedHomeBalance,
+      primaryBalanceEntry: actionHook.primaryBalanceEntry,
+      secondaryBalanceEntries: actionHook.secondaryBalanceEntries,
+      shortcutEndpointUrl: actionHook.shortcutEndpointUrl,
+      personalShortcutUrl: actionHook.personalShortcutUrl,
+      activityAccountFilter,
+      activityTypeFilter,
+      activitySplitOnly,
+      activityPersonFilter,
+      activitySearch,
+      activityLimit,
+      visibleCount: Math.min(activityLimit, matchingTransactions.length),
+      totalMatchedCount: matchingTransactions.length,
+      hasMoreActivity: matchingTransactions.length > activityLimit,
+      matchingTransactions,
+      matchingSummary,
+      groupedTransactions,
+      analyticsRange,
+      analyticsCurrency,
+      customStartDate,
+      customEndDate,
+      selectedBarIdx,
+      selectedDonutCatId,
+      splitSummary
+    }),
+    [
+      currencyHook.homeCurrency,
+      currencyHook.walletCurrencies,
+      currencyHook.fxRatesState,
+      dataHook.settings,
+      dataHook.accounts,
+      dataHook.categories,
+      dataHook.transactions,
+      recentTransactions,
+      outboxHook.outbox,
+      actionHook.homeCurrencyMeta,
+      actionHook.currencySymbol,
+      actionHook.totalsByCurrency,
+      actionHook.hasMultiCurrencyBalances,
+      actionHook.combinedHomeBalance,
+      actionHook.primaryBalanceEntry,
+      actionHook.secondaryBalanceEntries,
+      actionHook.shortcutEndpointUrl,
+      actionHook.personalShortcutUrl,
+      activityAccountFilter,
+      activityTypeFilter,
+      activitySplitOnly,
+      activityPersonFilter,
+      activitySearch,
+      activityLimit,
+      matchingTransactions,
+      matchingSummary,
+      groupedTransactions,
+      analyticsRange,
+      analyticsCurrency,
+      customStartDate,
+      customEndDate,
+      selectedBarIdx,
+      selectedDonutCatId,
+      splitSummary
+    ]
+  );
+
+  const uiStateValue = useMemo(
     () => ({
       session,
       userId,
@@ -732,13 +846,7 @@ export function WorkspaceProvider({
       systemPrefersDark: themeHook.systemPrefersDark,
       customThemes: themeHook.customThemes,
       previewState: themeHook.previewState,
-      // Currency
-      homeCurrency: currencyHook.homeCurrency,
-      walletCurrencies: currencyHook.walletCurrencies,
-      fxRatesState: currencyHook.fxRatesState,
-      fxRates: currencyHook.fxRatesState.rates,
-      fxRatesUpdatedAt: currencyHook.fxRatesState.updatedAt,
-      // Navigation & Preferences
+      // Navigation, Connectivity & UI Preferences
       activeTab,
       navActiveTab,
       tabDirection,
@@ -746,66 +854,10 @@ export function WorkspaceProvider({
       scrubProgress,
       privacyMode,
       soundEnabled,
-      // Workspace Data
-      settings: dataHook.settings,
-      accounts: dataHook.accounts,
-      categories: dataHook.categories,
-      transactions: dataHook.transactions,
-      recentTransactions: dataHook.transactions.slice(0, 12),
-      outbox: outboxHook.outbox,
-      pendingSyncCount: outboxHook.outbox.length,
       isSyncing: dataHook.isSyncing,
       dbError: dataHook.dbError,
       isOnline: dataHook.isOnline,
-      // Keypad & Derived Projections
-      entryType: actionHook.entryType,
-      amountStr: actionHook.amountStr,
-      transferReceiveAmount: actionHook.transferReceiveAmount,
-      entryDate: actionHook.entryDate,
-      todayDateStr: actionHook.todayDateStr,
-      selectedAccountId: actionHook.selectedAccountId,
-      destinationAccountId: actionHook.destinationAccountId,
-      selectedCategoryId: actionHook.selectedCategoryId,
-      note: actionHook.note,
-      splitConfig: actionHook.splitConfig,
-      isAmountAnimating: actionHook.isAmountAnimating,
-      noteInputRef: actionHook.noteInputRef,
-      selectedAccount: actionHook.selectedAccount,
-      filteredCategories: actionHook.filteredCategories,
-      recurringPresets: actionHook.recurringPresets,
-      formattedDisplayAmount: actionHook.formattedDisplayAmount,
-      amountFontSizeClass: actionHook.amountFontSizeClass,
-      currencySymbol: actionHook.currencySymbol,
-      shortcutEndpointUrl: actionHook.shortcutEndpointUrl,
-      personalShortcutUrl: actionHook.personalShortcutUrl,
-      homeCurrencyMeta: actionHook.homeCurrencyMeta,
-      totalsByCurrency: actionHook.totalsByCurrency,
-      hasMultiCurrencyBalances: actionHook.hasMultiCurrencyBalances,
-      combinedHomeBalance: actionHook.combinedHomeBalance,
-      primaryBalanceEntry: actionHook.primaryBalanceEntry,
-      secondaryBalanceEntries: actionHook.secondaryBalanceEntries,
-      // Activity Filters & Analytics
-      activityAccountFilter,
-      activityTypeFilter,
-      activitySplitOnly,
-      activityPersonFilter,
-      activitySearch,
-      activityLimit,
-      visibleCount: Math.min(activityLimit, matchingTransactions.length),
-      totalMatchedCount: matchingTransactions.length,
-      hasMoreActivity: matchingTransactions.length > activityLimit,
-      matchingTransactions,
-      matchingSummary,
-      groupedTransactions,
       settingsSection,
-      analyticsRange,
-      analyticsCurrency,
-      customStartDate,
-      customEndDate,
-      selectedBarIdx,
-      selectedDonutCatId,
-      analyticsData,
-      splitSummary,
       // UI Modals & Toast
       toast: actionHook.toast,
       accountDraft: actionHook.accountDraft,
@@ -834,9 +886,6 @@ export function WorkspaceProvider({
       themeHook.systemPrefersDark,
       themeHook.customThemes,
       themeHook.previewState,
-      currencyHook.homeCurrency,
-      currencyHook.walletCurrencies,
-      currencyHook.fxRatesState,
       activeTab,
       navActiveTab,
       tabDirection,
@@ -844,68 +893,20 @@ export function WorkspaceProvider({
       scrubProgress,
       privacyMode,
       soundEnabled,
-      dataHook.settings,
-      dataHook.accounts,
-      dataHook.categories,
-      dataHook.transactions,
-      outboxHook.outbox,
       dataHook.isSyncing,
       dataHook.dbError,
       dataHook.isOnline,
-      actionHook.entryType,
-      actionHook.amountStr,
-      actionHook.transferReceiveAmount,
-      actionHook.entryDate,
-      actionHook.todayDateStr,
-      actionHook.selectedAccountId,
-      actionHook.destinationAccountId,
-      actionHook.selectedCategoryId,
-      actionHook.note,
-      actionHook.splitConfig,
-      actionHook.isAmountAnimating,
-      actionHook.noteInputRef,
-      actionHook.selectedAccount,
-      actionHook.filteredCategories,
-      actionHook.recurringPresets,
-      actionHook.formattedDisplayAmount,
-      actionHook.amountFontSizeClass,
-      actionHook.currencySymbol,
-      actionHook.shortcutEndpointUrl,
-      actionHook.personalShortcutUrl,
-      actionHook.homeCurrencyMeta,
-      actionHook.totalsByCurrency,
-      actionHook.hasMultiCurrencyBalances,
-      actionHook.combinedHomeBalance,
-      actionHook.primaryBalanceEntry,
-      actionHook.secondaryBalanceEntries,
+      settingsSection,
       actionHook.toast,
       actionHook.accountDraft,
       actionHook.categoryDraft,
       actionHook.editingTransaction,
       actionHook.statementDraft,
       actionHook.pendingDeleteId,
+      hasOpenModal,
       actionHook.copiedField,
       actionHook.isRotatingToken,
-      actionHook.pendingSignOutConfirm,
-      activityAccountFilter,
-      activityTypeFilter,
-      activitySplitOnly,
-      activityPersonFilter,
-      activitySearch,
-      activityLimit,
-      matchingTransactions,
-      matchingSummary,
-      groupedTransactions,
-      settingsSection,
-      analyticsRange,
-      analyticsCurrency,
-      customStartDate,
-      customEndDate,
-      selectedBarIdx,
-      selectedDonutCatId,
-      analyticsData,
-      splitSummary,
-      hasOpenModal
+      actionHook.pendingSignOutConfirm
     ]
   );
 
@@ -1071,10 +1072,14 @@ export function WorkspaceProvider({
   );
 
   return (
-    <WorkspaceStateContext.Provider value={stateValue}>
-      <WorkspaceActionsContext.Provider value={actionsValue}>
-        {children}
-      </WorkspaceActionsContext.Provider>
-    </WorkspaceStateContext.Provider>
+    <UiStateContext.Provider value={uiStateValue}>
+      <LedgerStateContext.Provider value={ledgerStateValue}>
+        <KeypadStateContext.Provider value={keypadStateValue}>
+          <WorkspaceActionsContext.Provider value={actionsValue}>
+            {children}
+          </WorkspaceActionsContext.Provider>
+        </KeypadStateContext.Provider>
+      </LedgerStateContext.Provider>
+    </UiStateContext.Provider>
   );
 }

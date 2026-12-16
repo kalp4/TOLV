@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { formatCurrencyAmount, getCurrencyMeta, normalizeCurrencyCode } from '../currencies';
-import { useWorkspaceActions, useWorkspaceState } from '../hooks/useWorkspace';
-import { getCurrencyBucketAmount } from '../analytics';
+import { useLedgerState, useUiState, useWorkspaceActions } from '../hooks/useWorkspace';
+import { computeAnalytics, getCurrencyBucketAmount } from '../analytics';
 import { EmptyState } from './Controls';
 import { InsightsControls } from './insights/InsightsControls';
 import { OverviewCards } from './insights/OverviewCards';
@@ -9,33 +9,65 @@ import { CategoryBreakdown } from './insights/CategoryBreakdown';
 import { BudgetVelocitySection } from './insights/BudgetVelocitySection';
 import { SplitsSection } from './insights/SplitsSection';
 
+const EMPTY_LIST = [];
+
 export function InsightsTab(props = {}) {
-  const wsState = useWorkspaceState();
+  const wsUi = useUiState();
+  const wsLedger = useLedgerState();
   const wsActions = useWorkspaceActions();
 
-  const theme = props.theme ?? wsState.theme;
-  const isDark = props.isDark ?? wsState.isDark;
-  const privacyMode = props.privacyMode ?? wsState.privacyMode;
-  const tabTransitionClass = props.tabTransitionClass ?? wsState.tabTransitionClass;
-  const analyticsRange = props.analyticsRange ?? wsState.analyticsRange;
-  const setAnalyticsRange = props.setAnalyticsRange ?? wsActions.setAnalyticsRange;
-  const customStartDate = props.customStartDate ?? wsState.customStartDate;
-  const setCustomStartDate = props.setCustomStartDate ?? wsActions.setCustomStartDate;
-  const customEndDate = props.customEndDate ?? wsState.customEndDate;
-  const setCustomEndDate = props.setCustomEndDate ?? wsActions.setCustomEndDate;
-  const analyticsData = props.analyticsData ?? wsState.analyticsData;
-  const splitSummary = props.splitSummary ?? wsState.splitSummary;
-  const homeCurrency = props.homeCurrency ?? wsState?.homeCurrency ?? 'INR';
+  const theme = props.theme ?? wsUi?.theme;
+  const isDark = props.isDark ?? wsUi?.isDark;
+  const privacyMode = props.privacyMode ?? wsUi?.privacyMode;
+  const tabTransitionClass = props.tabTransitionClass ?? wsUi?.tabTransitionClass;
+  const analyticsRange = props.analyticsRange ?? wsLedger?.analyticsRange;
+  const setAnalyticsRange = props.setAnalyticsRange ?? wsActions?.setAnalyticsRange;
+  const customStartDate = props.customStartDate ?? wsLedger?.customStartDate;
+  const setCustomStartDate = props.setCustomStartDate ?? wsActions?.setCustomStartDate;
+  const customEndDate = props.customEndDate ?? wsLedger?.customEndDate;
+  const setCustomEndDate = props.setCustomEndDate ?? wsActions?.setCustomEndDate;
+  const splitSummary = props.splitSummary ?? wsLedger?.splitSummary;
+  const homeCurrency = props.homeCurrency ?? wsLedger?.homeCurrency ?? 'INR';
   const onSelectCurrency = props.onSelectCurrency ?? wsActions?.setAnalyticsCurrency ?? null;
-  const fxRates = props.fxRates ?? wsState?.fxRates ?? null;
-  const fxRatesUpdatedAt = props.fxRatesUpdatedAt ?? wsState?.fxRatesUpdatedAt ?? '';
-  const selectedDonutCatId = props.selectedDonutCatId ?? wsState.selectedDonutCatId;
-  const setSelectedDonutCatId = props.setSelectedDonutCatId ?? wsActions.setSelectedDonutCatId;
-  const selectedBarIdx = props.selectedBarIdx ?? wsState.selectedBarIdx;
-  const setSelectedBarIdx = props.setSelectedBarIdx ?? wsActions.setSelectedBarIdx;
-  const accounts = props.accounts ?? wsState.accounts;
-  const resolveTxCategory = props.resolveTxCategory ?? wsActions.resolveTxCategory;
-  const onOpenEditTransaction = props.onOpenEditTransaction ?? wsActions.openEditTransactionModal;
+  const fxRates = props.fxRates ?? wsLedger?.fxRates ?? null;
+  const fxRatesUpdatedAt = props.fxRatesUpdatedAt ?? wsLedger?.fxRatesUpdatedAt ?? '';
+  const selectedDonutCatId = props.selectedDonutCatId ?? wsLedger?.selectedDonutCatId;
+  const setSelectedDonutCatId = props.setSelectedDonutCatId ?? wsActions?.setSelectedDonutCatId;
+  const selectedBarIdx = props.selectedBarIdx ?? wsLedger?.selectedBarIdx;
+  const setSelectedBarIdx = props.setSelectedBarIdx ?? wsActions?.setSelectedBarIdx;
+  const accounts = props.accounts ?? wsLedger?.accounts ?? EMPTY_LIST;
+  const resolveTxCategory = props.resolveTxCategory ?? wsActions?.resolveTxCategory;
+  const ledgerTransactions = wsLedger?.transactions ?? EMPTY_LIST;
+  const ledgerCategories = wsLedger?.categories ?? EMPTY_LIST;
+  const ledgerCurrencyFilter = wsLedger?.analyticsCurrency ?? null;
+
+  const computedAnalyticsData = useMemo(() => {
+    if (props.analyticsData) return props.analyticsData;
+    return computeAnalytics({
+      transactions: ledgerTransactions,
+      categories: ledgerCategories,
+      wallets: accounts,
+      analyticsRange,
+      customStartDate,
+      customEndDate,
+      resolveTxCategory,
+      currencyFilter: ledgerCurrencyFilter,
+      homeCurrency
+    });
+  }, [
+    props.analyticsData,
+    ledgerTransactions,
+    ledgerCategories,
+    accounts,
+    analyticsRange,
+    customStartDate,
+    customEndDate,
+    resolveTxCategory,
+    ledgerCurrencyFilter,
+    homeCurrency
+  ]);
+  const analyticsData = computedAnalyticsData;
+  const onOpenEditTransaction = props.onOpenEditTransaction ?? wsActions?.openEditTransactionModal;
   const onOpenStatement =
     props.onOpenStatement ??
     (() => {
@@ -88,7 +120,7 @@ export function InsightsTab(props = {}) {
   const activeCurrencyPendingOwed = useMemo(() => {
     const entry = (splitSummary?.pendingByCurrency || []).find((c) => c.currency === activeCurrency);
     if (entry) return entry.amount;
-    return currencyList.length <= 1 ? splitSummary?.totalPendingOwed || 0 : 0;
+    return !splitSummary?.pendingByCurrency && currencyList.length <= 1 ? splitSummary?.totalPendingOwed || 0 : 0;
   }, [splitSummary, activeCurrency, currencyList.length]);
 
   const activeCurrencyPersonSplits = useMemo(
@@ -98,7 +130,7 @@ export function InsightsTab(props = {}) {
           const curEntry = (person.pendingByCurrency || []).find((c) => c.currency === activeCurrency);
           const pending = curEntry
             ? getCurrencyBucketAmount(curEntry)
-            : currencyList.length <= 1
+            : !person.pendingByCurrency && currencyList.length <= 1
             ? person.pendingOwed
             : 0;
           return { ...person, activePending: pending };

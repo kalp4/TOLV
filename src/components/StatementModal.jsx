@@ -15,7 +15,7 @@ import {
 } from '../statement';
 import { AppIcon } from './AppIcon';
 import { BottomSheet, SegmentedControl, SelectionChip } from './Controls';
-import { useWorkspaceActions, useWorkspaceState } from '../hooks/useWorkspace';
+import { useLedgerState, useUiState, useWorkspaceActions } from '../hooks/useWorkspace';
 
 const EMPTY_ARRAY = [];
 
@@ -83,29 +83,30 @@ function triggerStatementHtmlDownload(model, showToast) {
 }
 
 export function StatementModal(props = {}) {
-  const wsState = useWorkspaceState();
+  const wsUi = useUiState();
+  const wsLedger = useLedgerState();
   const wsActions = useWorkspaceActions();
 
-  const theme = props.theme ?? wsState.theme;
-  const accounts = props.accounts ?? wsState?.accounts ?? EMPTY_ARRAY;
-  const transactions = props.transactions ?? wsState?.transactions ?? EMPTY_ARRAY;
-  const categories = props.categories ?? wsState?.categories ?? EMPTY_ARRAY;
-  const homeCurrency = props.homeCurrency ?? wsState?.homeCurrency ?? 'INR';
-  const fxRates = props.fxRates ?? wsState?.fxRates ?? null;
-  const resolveTxCategory = props.resolveTxCategory ?? wsActions.resolveTxCategory;
-  const ownerEmail = props.ownerEmail ?? wsState?.session?.user?.email ?? '';
+  const theme = props.theme ?? wsUi?.theme;
+  const accounts = props.accounts ?? wsLedger?.accounts ?? EMPTY_ARRAY;
+  const transactions = props.transactions ?? wsLedger?.transactions ?? EMPTY_ARRAY;
+  const categories = props.categories ?? wsLedger?.categories ?? EMPTY_ARRAY;
+  const homeCurrency = props.homeCurrency ?? wsLedger?.homeCurrency ?? 'INR';
+  const fxRates = props.fxRates ?? wsLedger?.fxRates ?? null;
+  const resolveTxCategory = props.resolveTxCategory ?? wsActions?.resolveTxCategory;
+  const ownerEmail = props.ownerEmail ?? wsUi?.session?.user?.email ?? '';
   const initialRange =
-    props.initialRange ?? wsState?.statementDraft?.initialRange ?? 'month';
+    props.initialRange ?? wsUi?.statementDraft?.initialRange ?? 'month';
   const initialCustomStart =
-    props.initialCustomStart ?? wsState?.statementDraft?.initialCustomStart ?? '';
+    props.initialCustomStart ?? wsUi?.statementDraft?.initialCustomStart ?? '';
   const initialCustomEnd =
-    props.initialCustomEnd ?? wsState?.statementDraft?.initialCustomEnd ?? '';
+    props.initialCustomEnd ?? wsUi?.statementDraft?.initialCustomEnd ?? '';
   const initialAccountIds =
     props.initialAccountIds !== undefined
       ? props.initialAccountIds
-      : wsState?.statementDraft?.initialAccountIds ?? null;
-  const showToast = props.showToast ?? wsActions.showToast;
-  const onClose = props.onClose ?? wsActions.closeStatementModal;
+      : wsUi?.statementDraft?.initialAccountIds ?? null;
+  const showToast = props.showToast ?? wsActions?.showToast;
+  const onClose = props.onClose ?? wsActions?.closeStatementModal;
 
   const baseHome = normalizeCurrencyCode(homeCurrency, 'INR');
   const [todayStr] = useState(() => formatStatementDateInput(new Date()));

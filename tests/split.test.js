@@ -502,3 +502,43 @@ test('allocatePersonSettlement allocates partial paybacks FIFO and computes clea
   assert.equal(jpyPlan.allocations[0].nextMyShareIfCleared, 511);
   assert.equal(jpyPlan.allocations[0].absorbedIfCleared, 10);
 });
+
+test('computeSplitSummary ranks multi-currency personBalances and computes totalPendingOwed in homeCurrency using FX rates', () => {
+  const nowIso = new Date().toISOString();
+  const wallets = [
+    { id: 'w-inr', name: 'INR', currency: 'INR', balance: 5000 },
+    { id: 'w-usd', name: 'USD', currency: 'USD', balance: 500 }
+  ];
+  const rates = { USD: 1, INR: 80 };
+  const txs = [
+    {
+      id: 'tx-inr-friend',
+      type: 'expense',
+      wallet_id: 'w-inr',
+      amount: 1000,
+      my_share: 500,
+      note: 'Lunch [with:Ananya]',
+      created_at: nowIso
+    },
+    {
+      id: 'tx-usd-friend',
+      type: 'expense',
+      wallet_id: 'w-usd',
+      amount: 100,
+      my_share: 50,
+      note: 'Hotel [with:Zara]',
+      created_at: nowIso
+    }
+  ];
+
+  const summary = computeSplitSummary(txs, wallets, 'INR', rates);
+  // $50 USD * 80 = 4000 INR > ₹500 INR -> Zara ranks first, and headline total = 4500 INR
+  assert.equal(summary.personBalances[0].name, 'Zara');
+  assert.equal(summary.personBalances[0].pendingOwed, 4000);
+  assert.equal(summary.personBalances[1].name, 'Ananya');
+  assert.equal(summary.personBalances[1].pendingOwed, 500);
+  assert.equal(summary.totalPendingOwed, 4500);
+  assert.equal(summary.currency, 'INR');
+  assert.equal(summary.pendingByCurrency.find((c) => c.currency === 'INR')?.amount, 500);
+  assert.equal(summary.pendingByCurrency.find((c) => c.currency === 'USD')?.amount, 50);
+});

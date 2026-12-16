@@ -633,3 +633,80 @@ test('reconcileCachedWorkspace avoids double-applying compacted update_tx delta 
   assert.equal(reconciledPartialEdit.wallets[0].balance, 1100);
   assert.equal(reconciledPartialEdit.transactions.length, 0);
 });
+
+test('pickNextReadyOp skips active inFlightUntil leases and getSoonestPendingWakeupMs schedules lease expiry wakeup', () => {
+  const now = 8_000_000;
+  const leasedOp = {
+    ...createOutboxOp({
+      userId: 'u-multi',
+      action: 'insert_tx',
+      entityId: 'tx-a',
+      payload: { id: 'tx-a', user_id: 'u-multi', wallet_id: 'w1', type: 'expense', amount: 50 }
+    }),
+    inFlightBy: 'tab-other',
+    inFlightUntil: now + 12_000
+  };
+  const readyOp = createOutboxOp({
+    userId: 'u-multi',
+    action: 'insert_tx',
+    entityId: 'tx-b',
+    payload: { id: 'tx-b', user_id: 'u-multi', wallet_id: 'w2', type: 'expense', amount: 25 }
+  });
+
+  // Active lease must be skipped even when no in-tab lock or local activeOpId exists
+  assert.equal(pickNextReadyOp([leasedOp], { now }), null);
+  assert.equal(pickNextReadyOp([leasedOp, readyOp], { now })?.opId, readyOp.opId);
+  assert.equal(getSoonestPendingWakeupMs([leasedOp], now), 12_000);
+  assert.equal(pickNextReadyOp([leasedOp], { now: now + 12_000 })?.opId, leasedOp.opId);
+});
+
+test('compactOutboxOps clears update_tx to_wallet_id and strips deleted destination wallet from deltas on delete_wallet', () => {
+  const userId = 'u-delw';
+  const txId = 'tx-tr-1';
+  const updateOp = {
+    ...createOutboxOp({
+      userId,
+      action: 'update_tx',
+      entityId: txId,
+      txId,
+      walletId: 'wallet-a',
+      fields: {
+        amount: 200,
+        wallet_id: 'wallet-a',
+        to_wallet_id: 'wallet-b',
+        to_amount: 2.5
+      },
+      balanceDeltas: [
+        ['wallet-a', -100],
+        ['wallet-b', 2.5]
+      ]
+    }),
+    rev: 2,
+    revDeltas: {
+      1: [
+        ['wallet-a', -50],
+        ['wallet-b', 1.25]
+      ],
+      2: [
+        ['wallet-a', -50],
+        ['wallet-b', 1.25]
+      ]
+    }
+  };
+  const deleteWalletOp = createOutboxOp({
+    userId,
+    action: 'delete_wallet',
+    entityId: 'wallet-b',
+    walletId: 'wallet-b'
+  });
+
+  const compacted = compactOutboxOps([updateOp], deleteWalletOp);
+  const adjustedUpdate = compacted.find((op) => op.opId === updateOp.opId);
+  assert.ok(adjustedUpdate);
+  assert.equal(adjustedUpdate.fields.to_wallet_id, null);
+  assert.equal(adjustedUpdate.fields.to_amount, null);
+  assert.deepEqual(adjustedUpdate.balanceDeltas, [['wallet-a', -100]]);
+  assert.deepEqual(adjustedUpdate.revDeltas[1], [['wallet-a', -50]]);
+  assert.deepEqual(adjustedUpdate.revDeltas[2], [['wallet-a', -50]]);
+  assert.equal(compacted.some((op) => op.action === 'delete_wallet' && op.walletId === 'wallet-b'), true);
+});

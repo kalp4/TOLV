@@ -1,11 +1,11 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { ChevronRight, RotateCw, Volume2, VolumeX, X } from 'lucide-react';
 import { SHARED_ICLOUD_SHORTCUT_URL, getContrastInkColor } from '../constants';
 import { supabase } from '../supabaseClient';
 import { formatCurrencyAmount, getCurrencyMeta } from '../currencies';
-import { getCategoryAccentColor } from '../analytics';
+import { computeCurrentMonthCatTotals, getCategoryAccentColor } from '../analytics';
 import { playQuickChip } from '../sounds';
-import { useWorkspaceActions, useWorkspaceState } from '../hooks/useWorkspace';
+import { useLedgerState, useUiState, useWorkspaceActions } from '../hooks/useWorkspace';
 import { AppIcon, CurrencyBadge } from './AppIcon';
 import { CurrencyPicker, ProgressBar, SegmentedControl } from './Controls';
 
@@ -44,57 +44,68 @@ const SETTINGS_SECTIONS = [
 ];
 
 export function SettingsTab(props = {}) {
-  const wsState = useWorkspaceState();
+  const wsUi = useUiState();
+  const wsLedger = useLedgerState();
   const wsActions = useWorkspaceActions();
 
-  const theme = props.theme ?? wsState.theme;
-  const privacyMode = props.privacyMode ?? wsState?.privacyMode ?? false;
-  const tabTransitionClass = props.tabTransitionClass ?? wsState.tabTransitionClass;
-  const themePref = props.themePref ?? wsState.themePref;
-  const themeMode = props.themeMode ?? wsState.themeMode;
-  const setThemeMode = props.setThemeMode ?? wsActions.handleSetThemeMode;
-  const onOpenThemesTab = props.onOpenThemesTab ?? wsActions.openThemesTab;
-  const homeCurrency = props.homeCurrency ?? wsState?.homeCurrency ?? 'INR';
+  const theme = props.theme ?? wsUi?.theme;
+  const privacyMode = props.privacyMode ?? wsUi?.privacyMode ?? false;
+  const tabTransitionClass = props.tabTransitionClass ?? wsUi?.tabTransitionClass;
+  const themePref = props.themePref ?? wsUi?.themePref;
+  const themeMode = props.themeMode ?? wsUi?.themeMode;
+  const setThemeMode = props.setThemeMode ?? wsActions?.handleSetThemeMode;
+  const onOpenThemesTab = props.onOpenThemesTab ?? wsActions?.openThemesTab;
+  const homeCurrency = props.homeCurrency ?? wsLedger?.homeCurrency ?? 'INR';
   const onChangeHomeCurrency = props.onChangeHomeCurrency ?? wsActions?.handleChangeHomeCurrency ?? null;
   const quickCurrencyCodes =
-    props.quickCurrencyCodes ?? wsState?.accounts?.map((a) => a.currency) ?? [];
+    props.quickCurrencyCodes ?? wsLedger?.accounts?.map((a) => a.currency) ?? [];
   const extraCurrencyCodes =
-    props.extraCurrencyCodes ?? Object.keys(wsState?.fxRates || {});
-  const soundEnabled = props.soundEnabled ?? wsState.soundEnabled;
-  const onToggleSound = props.onToggleSound ?? wsActions.onToggleSound;
-  const settingsSection = props.settingsSection ?? wsState.settingsSection;
-  const setSettingsSection = props.setSettingsSection ?? wsActions.setSettingsSection;
-  const shortcutEndpointUrl = props.shortcutEndpointUrl ?? wsState.shortcutEndpointUrl;
-  const copyToClipboard = props.copyToClipboard ?? wsActions.copyToClipboard;
-  const copiedField = props.copiedField ?? wsState.copiedField;
-  const onInstallShortcut = props.onInstallShortcut ?? wsActions.installAppleShortcut;
-  const settings = props.settings ?? wsState.settings;
+    props.extraCurrencyCodes ?? Object.keys(wsLedger?.fxRates || {});
+  const soundEnabled = props.soundEnabled ?? wsUi?.soundEnabled;
+  const onToggleSound = props.onToggleSound ?? wsActions?.onToggleSound;
+  const settingsSection = props.settingsSection ?? wsUi?.settingsSection;
+  const setSettingsSection = props.setSettingsSection ?? wsActions?.setSettingsSection;
+  const shortcutEndpointUrl = props.shortcutEndpointUrl ?? wsLedger?.shortcutEndpointUrl;
+  const copyToClipboard = props.copyToClipboard ?? wsActions?.copyToClipboard;
+  const copiedField = props.copiedField ?? wsUi?.copiedField;
+  const onInstallShortcut = props.onInstallShortcut ?? wsActions?.installAppleShortcut;
+  const settings = props.settings ?? wsLedger?.settings;
   const personalShortcutUrl =
     props.personalShortcutUrl ??
-    wsState?.personalShortcutUrl ??
+    wsLedger?.personalShortcutUrl ??
     (settings?.shortcut_token && shortcutEndpointUrl
       ? `${shortcutEndpointUrl.split('?')[0]}?token=${encodeURIComponent(settings.shortcut_token)}`
       : '');
-  const onRegenerateToken = props.onRegenerateToken ?? wsActions.regenerateShortcutToken;
-  const isRotatingToken = props.isRotatingToken ?? wsState?.isRotatingToken ?? false;
-  const categories = props.categories ?? wsState.categories;
-  const currentMonthSpendByCat =
-    props.currentMonthSpendByCat ??
-    (wsState?.analyticsData?.homeMonthCatTotals || wsState?.analyticsData?.currentMonthCatTotals);
+  const onRegenerateToken = props.onRegenerateToken ?? wsActions?.regenerateShortcutToken;
+  const isRotatingToken = props.isRotatingToken ?? wsUi?.isRotatingToken ?? false;
+  const categories = props.categories ?? wsLedger?.categories;
+  const ledgerTransactions = wsLedger?.transactions;
+  const ledgerAccounts = wsLedger?.accounts;
+  const resolveTxCategory = wsActions?.resolveTxCategory;
+  const computedMonthSpendByCat = useMemo(() => {
+    if (props.currentMonthSpendByCat) return props.currentMonthSpendByCat;
+    return computeCurrentMonthCatTotals({
+      transactions: ledgerTransactions,
+      wallets: ledgerAccounts,
+      resolveTxCategory,
+      homeCurrency
+    });
+  }, [props.currentMonthSpendByCat, ledgerTransactions, ledgerAccounts, resolveTxCategory, homeCurrency]);
+  const currentMonthSpendByCat = computedMonthSpendByCat;
   const onOpenNewCategory =
-    props.onOpenNewCategory ?? (() => wsActions.openNewCategoryModal('expense'));
-  const onOpenEditCategory = props.onOpenEditCategory ?? wsActions.openEditCategoryModal;
+    props.onOpenNewCategory ?? (() => wsActions?.openNewCategoryModal('expense'));
+  const onOpenEditCategory = props.onOpenEditCategory ?? wsActions?.openEditCategoryModal;
   const onDeleteCategory =
     props.onDeleteCategory ??
-    ((id) => wsActions.confirmOrRunDelete(id, () => wsActions.deleteCategory(id)));
-  const pendingDeleteId = props.pendingDeleteId ?? wsState.pendingDeleteId;
-  const session = props.session ?? wsState.session;
-  const isSyncing = props.isSyncing ?? wsState.isSyncing;
-  const pendingSyncCount = props.pendingSyncCount ?? wsState?.pendingSyncCount ?? 0;
+    ((id) => wsActions?.confirmOrRunDelete(id, () => wsActions?.deleteCategory(id)));
+  const pendingDeleteId = props.pendingDeleteId ?? wsUi?.pendingDeleteId;
+  const session = props.session ?? wsUi?.session;
+  const isSyncing = props.isSyncing ?? wsUi?.isSyncing;
+  const pendingSyncCount = props.pendingSyncCount ?? wsLedger?.pendingSyncCount ?? 0;
   const pendingSignOutConfirm =
-    props.pendingSignOutConfirm ?? wsState?.pendingSignOutConfirm ?? false;
-  const onSync = props.onSync ?? wsActions.syncWorkspaceNow;
-  const onSignOut = props.onSignOut ?? wsActions.handleSignOut;
+    props.pendingSignOutConfirm ?? wsUi?.pendingSignOutConfirm ?? false;
+  const onSync = props.onSync ?? wsActions?.syncWorkspaceNow;
+  const onSignOut = props.onSignOut ?? wsActions?.handleSignOut;
   const [homeCurrencyExpanded, setHomeCurrencyExpanded] = useState(false);
   const [shortcutCheck, setShortcutCheck] = useState({ status: 'idle', message: '' });
   const homeCurrencyMeta = getCurrencyMeta(homeCurrency);

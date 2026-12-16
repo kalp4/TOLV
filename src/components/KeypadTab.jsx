@@ -1,5 +1,10 @@
 import React, { useEffect, useMemo, useRef } from 'react';
-import { useWorkspaceActions, useWorkspaceState } from '../hooks/useWorkspace';
+import {
+  useKeypadContext,
+  useLedgerState,
+  useUiState,
+  useWorkspaceActions
+} from '../hooks/useWorkspace';
 import {
   ArrowDownLeft,
   ArrowLeftRight,
@@ -21,6 +26,7 @@ import {
   roundForCurrency
 } from '../currencies';
 import {
+  computePeriodPulseSummary,
   computeSplitShareFromPreset,
   formatDayGroupLabel,
   getCategoryAccentColor,
@@ -30,6 +36,8 @@ import {
 import { playQuickChip } from '../sounds';
 import { AppIcon } from './AppIcon';
 import { SegmentedControl, SelectionChip, SplitSharePicker } from './Controls';
+
+const EMPTY_ARRAY = [];
 
 const ENTRY_TYPE_OPTIONS = [
   {
@@ -97,54 +105,83 @@ function formatDateChipLabel(dateStr, todayStr) {
 }
 
 export function KeypadTab(props = {}) {
-  const wsState = useWorkspaceState();
+  const wsKeypad = useKeypadContext();
+  const wsLedger = useLedgerState();
+  const wsUi = useUiState();
   const wsActions = useWorkspaceActions();
 
-  const theme = props.theme ?? wsState.theme;
-  const tabTransitionClass = props.tabTransitionClass ?? wsState.tabTransitionClass;
-  const privacyMode = props.privacyMode ?? wsState.privacyMode;
-  const entryType = props.entryType ?? wsState.entryType;
-  const setEntryType = props.setEntryType ?? wsActions.setEntryType;
-  const entryDate = props.entryDate ?? wsState.entryDate;
-  const setEntryDate = props.setEntryDate ?? wsActions.setEntryDate;
-  const todayDateStr = props.todayDateStr ?? wsState.todayDateStr;
-  const setSelectedCategoryId = props.setSelectedCategoryId ?? wsActions.setSelectedCategoryId;
-  const amountStr = props.amountStr ?? wsState.amountStr;
-  const formattedDisplayAmount = props.formattedDisplayAmount ?? wsState.formattedDisplayAmount;
-  const amountFontSizeClass = props.amountFontSizeClass ?? wsState.amountFontSizeClass;
-  const isAmountAnimating = props.isAmountAnimating ?? wsState.isAmountAnimating;
-  const homeCurrency = props.homeCurrency ?? wsState?.homeCurrency ?? 'INR';
-  const fxRates = props.fxRates ?? wsState?.fxRates ?? null;
-  const transferReceiveAmount = props.transferReceiveAmount ?? wsState?.transferReceiveAmount ?? '';
+  const theme = props.theme ?? wsUi?.theme;
+  const tabTransitionClass = props.tabTransitionClass ?? wsUi?.tabTransitionClass;
+  const privacyMode = props.privacyMode ?? wsUi?.privacyMode;
+  const entryType = props.entryType ?? wsKeypad?.entryType;
+  const setEntryType = props.setEntryType ?? wsActions?.setEntryType;
+  const entryDate = props.entryDate ?? wsKeypad?.entryDate;
+  const setEntryDate = props.setEntryDate ?? wsActions?.setEntryDate;
+  const todayDateStr = props.todayDateStr ?? wsKeypad?.todayDateStr;
+  const setSelectedCategoryId = props.setSelectedCategoryId ?? wsActions?.setSelectedCategoryId;
+  const amountStr = props.amountStr ?? wsKeypad?.amountStr;
+  const formattedDisplayAmount = props.formattedDisplayAmount ?? wsKeypad?.formattedDisplayAmount;
+  const amountFontSizeClass = props.amountFontSizeClass ?? wsKeypad?.amountFontSizeClass;
+  const isAmountAnimating = props.isAmountAnimating ?? wsKeypad?.isAmountAnimating;
+  const homeCurrency = props.homeCurrency ?? wsLedger?.homeCurrency ?? 'INR';
+  const fxRates = props.fxRates ?? wsLedger?.fxRates ?? null;
+  const transferReceiveAmount = props.transferReceiveAmount ?? wsKeypad?.transferReceiveAmount ?? '';
   const setTransferReceiveAmount = props.setTransferReceiveAmount ?? wsActions?.setTransferReceiveAmount ?? null;
-  const currencySymbol = props.currencySymbol ?? wsState.currencySymbol;
-  const note = props.note ?? wsState.note;
-  const setNote = props.setNote ?? wsActions.setNote;
-  const noteInputRef = props.noteInputRef ?? wsState.noteInputRef;
-  const recurringPresets = props.recurringPresets ?? wsState.recurringPresets;
-  const onApplyPreset = props.onApplyPreset ?? wsActions.handleApplyPreset;
-  const selectedAccount = props.selectedAccount ?? wsState.selectedAccount;
-  const accounts = props.accounts ?? wsState.accounts;
-  const selectedAccountId = props.selectedAccountId ?? wsState.selectedAccountId;
-  const setSelectedAccountId = props.setSelectedAccountId ?? wsActions.setSelectedAccountId;
-  const destinationAccountId = props.destinationAccountId ?? wsState.destinationAccountId;
-  const setDestinationAccountId = props.setDestinationAccountId ?? wsActions.setDestinationAccountId;
-  const filteredCategories = props.filteredCategories ?? wsState.filteredCategories;
-  const selectedCategoryId = props.selectedCategoryId ?? wsState.selectedCategoryId;
-  const onDigitPress = props.onDigitPress ?? wsActions.handleDigitPress;
-  const onQuickAddAmount = props.onQuickAddAmount ?? wsActions.handleQuickAddAmount;
-  const onSwapTransferAccounts = props.onSwapTransferAccounts ?? wsActions.handleSwapTransferAccounts;
-  const onSubmitTransaction = props.onSubmitTransaction ?? wsActions.submitTransaction;
-  const onOpenNewAccount = props.onOpenNewAccount ?? wsActions.openNewAccountModal;
-  const onOpenNewCategory = props.onOpenNewCategory ?? wsActions.openNewCategoryModal;
-  const splitConfig = props.splitConfig ?? wsState.splitConfig;
-  const setSplitConfig = props.setSplitConfig ?? wsActions.setSplitConfig;
-  const recentTransactions = props.recentTransactions ?? wsState?.recentTransactions ?? [];
-  const resolveTxCategory = props.resolveTxCategory ?? wsActions.resolveTxCategory;
-  const onOpenEditTransaction = props.onOpenEditTransaction ?? wsActions.openEditTransactionModal;
-  const hasOpenModal = props.hasOpenModal ?? wsState?.hasOpenModal ?? false;
-  const splitSummary = props.splitSummary ?? wsState?.splitSummary ?? null;
-  const analyticsData = props.analyticsData ?? wsState?.analyticsData ?? null;
+  const currencySymbol = props.currencySymbol ?? wsLedger?.currencySymbol;
+  const note = props.note ?? wsKeypad?.note;
+  const setNote = props.setNote ?? wsActions?.setNote;
+  const noteInputRef = props.noteInputRef ?? wsKeypad?.noteInputRef;
+  const recurringPresets = props.recurringPresets ?? wsKeypad?.recurringPresets;
+  const onApplyPreset = props.onApplyPreset ?? wsActions?.handleApplyPreset;
+  const selectedAccount = props.selectedAccount ?? wsKeypad?.selectedAccount;
+  const accounts = props.accounts ?? wsLedger?.accounts ?? EMPTY_ARRAY;
+  const selectedAccountId = props.selectedAccountId ?? wsKeypad?.selectedAccountId;
+  const setSelectedAccountId = props.setSelectedAccountId ?? wsActions?.setSelectedAccountId;
+  const destinationAccountId = props.destinationAccountId ?? wsKeypad?.destinationAccountId;
+  const setDestinationAccountId = props.setDestinationAccountId ?? wsActions?.setDestinationAccountId;
+  const filteredCategories = props.filteredCategories ?? wsKeypad?.filteredCategories;
+  const selectedCategoryId = props.selectedCategoryId ?? wsKeypad?.selectedCategoryId;
+  const onDigitPress = props.onDigitPress ?? wsActions?.handleDigitPress;
+  const onQuickAddAmount = props.onQuickAddAmount ?? wsActions?.handleQuickAddAmount;
+  const onSwapTransferAccounts = props.onSwapTransferAccounts ?? wsActions?.handleSwapTransferAccounts;
+  const onSubmitTransaction = props.onSubmitTransaction ?? wsActions?.submitTransaction;
+  const onOpenNewAccount = props.onOpenNewAccount ?? wsActions?.openNewAccountModal;
+  const onOpenNewCategory = props.onOpenNewCategory ?? wsActions?.openNewCategoryModal;
+  const splitConfig = props.splitConfig ?? wsKeypad?.splitConfig;
+  const setSplitConfig = props.setSplitConfig ?? wsActions?.setSplitConfig;
+  const recentTransactions = props.recentTransactions ?? wsLedger?.recentTransactions ?? [];
+  const resolveTxCategory = props.resolveTxCategory ?? wsActions?.resolveTxCategory;
+  const onOpenEditTransaction = props.onOpenEditTransaction ?? wsActions?.openEditTransactionModal;
+  const hasOpenModal = props.hasOpenModal ?? wsUi?.hasOpenModal ?? false;
+  const splitSummary = props.splitSummary ?? wsLedger?.splitSummary ?? null;
+  const ledgerTransactions = wsLedger?.transactions;
+  const analyticsRange = wsLedger?.analyticsRange ?? 'week';
+  const customStartDate = wsLedger?.customStartDate ?? '';
+  const customEndDate = wsLedger?.customEndDate ?? '';
+  const analyticsCurrency = wsLedger?.analyticsCurrency ?? null;
+  const hasPropAnalyticsData = Boolean(props.analyticsData);
+  const computedPulse = useMemo(() => {
+    if (hasPropAnalyticsData || !ledgerTransactions) return null;
+    return computePeriodPulseSummary({
+      transactions: ledgerTransactions,
+      wallets: accounts,
+      analyticsRange,
+      customStartDate,
+      customEndDate,
+      currencyFilter: analyticsCurrency,
+      homeCurrency
+    });
+  }, [
+    hasPropAnalyticsData,
+    ledgerTransactions,
+    accounts,
+    analyticsRange,
+    customStartDate,
+    customEndDate,
+    analyticsCurrency,
+    homeCurrency
+  ]);
+  const analyticsData = props.analyticsData ?? computedPulse;
   const onSelectTab = props.onSelectTab ?? wsActions?.selectTab ?? null;
 
   const clearHoldTimerRef = useRef(null);
