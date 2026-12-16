@@ -238,12 +238,12 @@ test('SettingsTab shows only HTTP Shortcuts for Android in a single inline flow'
   assert.ok(settingsSrc.includes('Allow triggering via Quick Settings Tile'));
   assert.ok(settingsSrc.includes('Allow triggering via secondary launcher app'));
 
-  const step1Idx = settingsSrc.indexOf('Step 1 · Install HTTP Shortcuts');
+  const step1Idx = settingsSrc.indexOf("renderAndroidStepHeader(1, 'Install HTTP Shortcuts')");
   const getAppIdx = settingsSrc.indexOf('Get HTTP Shortcuts');
-  const step2Idx = settingsSrc.indexOf('Step 2 · Download Your Personalized Shortcut');
+  const step2Idx = settingsSrc.indexOf("renderAndroidStepHeader(2, 'Download Your Shortcut File')");
   const downloadBtnIdx = settingsSrc.indexOf('Download Android Shortcut (.json)');
-  const step3Idx = settingsSrc.indexOf('Step 3 · Import &amp; Verify');
-  const step4Idx = settingsSrc.indexOf('Step 4 · Run While Locked or Without Opening Any App');
+  const step3Idx = settingsSrc.indexOf("renderAndroidStepHeader(3, 'Import & Verify')");
+  const step4Idx = settingsSrc.indexOf("renderAndroidStepHeader(4, 'Run While Locked or Without Opening Any App')");
 
   assert.ok(step1Idx > -1 && getAppIdx > step1Idx, 'Get HTTP Shortcuts should appear inline under Step 1');
   assert.ok(step2Idx > getAppIdx && downloadBtnIdx > step2Idx, 'Download button should appear inline under Step 2');
