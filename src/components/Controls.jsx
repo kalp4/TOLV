@@ -185,7 +185,7 @@ export function SegmentedControl({
   );
 }
 
-export function SelectionChip({ theme, active, accentColor, onClick, children }) {
+export function SelectionChip({ theme, active, accentColor, onClick, className = '', children }) {
   return (
     <button
       type="button"
@@ -198,7 +198,7 @@ export function SelectionChip({ theme, active, accentColor, onClick, children })
       }
       className={`px-3 py-1.5 rounded-full text-xs font-display font-bold flex items-center gap-1.5 shrink-0 transition-all duration-150 tactile-press ${
         active ? (accentColor ? theme.pillSelectedBorder : theme.pillActive) : theme.pillIdle
-      }`}
+      } ${className}`}
     >
       {children}
     </button>
@@ -1135,7 +1135,7 @@ export function CurrencyPicker({
   return (
     <div className="space-y-2 w-full max-w-full min-w-0">
       {!isExpanded ? (
-        <div className="w-full max-w-full min-w-0 flex items-start gap-1.5">
+        <div className="w-full max-w-full min-w-0 flex items-start gap-1">
           <div className="flex-1 min-w-0 flex items-center gap-1">
             {scrollState.left && (
               <button
@@ -1151,13 +1151,14 @@ export function CurrencyPicker({
               ref={scrollTrackRef}
               onScroll={updateScrollState}
               style={scrollMaskStyle}
-              className="flex-1 min-w-0 flex items-center gap-1.5 touch-pan-x thin-x-scroll px-0.5 pt-0.5 pb-1.5"
+              className="flex-1 min-w-0 flex items-center gap-1 touch-pan-x thin-x-scroll px-0.5 pt-0.5 pb-1.5"
             >
               {quickList.map((item) => (
                 <SelectionChip
                   key={item.code}
                   theme={theme}
                   active={activeCode === item.code}
+                  className="!px-2 !py-1 !gap-1 !text-[11px]"
                   onClick={() => {
                     playQuickChip();
                     onChange?.(item.code);
@@ -1189,15 +1190,16 @@ export function CurrencyPicker({
 
           <button
             type="button"
+            aria-label="Other currencies"
+            title="Other currencies"
             aria-expanded={false}
             onClick={() => {
               playQuickChip();
               setExpanded(true);
             }}
-            className={`px-3 py-1.5 mt-0.5 rounded-full text-xs font-display font-bold flex items-center gap-1.5 shrink-0 transition-all duration-150 tactile-press ${theme.pillIdle}`}
+            className={`w-7 h-7 mt-0.5 rounded-full flex items-center justify-center shrink-0 transition-all duration-150 tactile-press ${theme.pillIdle}`}
           >
             <Globe className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-            <span>Other</span>
           </button>
         </div>
       ) : (

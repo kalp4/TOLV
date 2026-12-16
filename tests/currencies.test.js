@@ -243,6 +243,7 @@ test('default quick currencies are INR, USD, EUR, GHS and CurrencyPicker exposes
   assert.ok(controlsSrc.includes('thin-x-scroll'), 'CurrencyPicker should use visible horizontal scroll track');
   assert.ok(controlsSrc.includes('Scroll currencies left'));
   assert.ok(controlsSrc.includes('Scroll currencies right'));
-  assert.ok(controlsSrc.includes('<span>Other</span>'));
+  assert.ok(controlsSrc.includes('aria-label="Other currencies"'));
+  assert.equal(controlsSrc.includes('<span>Other</span>'), false);
   assert.equal(controlsSrc.includes('<span>All</span>'), false);
 });
