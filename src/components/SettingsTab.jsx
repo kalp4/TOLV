@@ -529,7 +529,7 @@ export function SettingsTab(props = {}) {
             ) : (
               <div className="space-y-3">
                 <div className="flex items-center justify-between gap-2">
-                  <p className={`text-[11px] font-display font-bold ${theme.textPrimary}`}>
+                  <p className={`text-xs font-display font-bold ${theme.textPrimary}`}>
                     HTTP Shortcuts (Headless)
                   </p>
                   <span
@@ -538,18 +538,18 @@ export function SettingsTab(props = {}) {
                     Quick Tile · Lock Screen
                   </span>
                 </div>
-                <p className={`text-[11px] font-medium leading-relaxed ${theme.textPrimary}`}>
-                  Logs expenses &amp; income via native Android pop-up dialogs with your token pre-configured — no need to
-                  open Tolv or HTTP Shortcuts.
+                <p className={`text-xs font-medium leading-relaxed ${theme.textPrimary}`}>
+                  Logs expenses &amp; income using native Android pop-up dialogs with your token pre-filled — Tolv never
+                  needs to open.
                 </p>
 
-                <div className={`pt-2.5 border-t border-dashed space-y-3 text-[11px] ${theme.divider} ${theme.textPrimary}`}>
+                <div className={`pt-3 border-t border-dashed space-y-3 text-xs ${theme.divider} ${theme.textPrimary}`}>
                   <div className="space-y-2">
                     <p className={`font-display font-bold ${theme.textAccent}`}>
                       Step 1 · Install HTTP Shortcuts
                     </p>
-                    <p className="leading-relaxed font-medium">
-                      Install the free, open-source <strong>HTTP Shortcuts</strong> app from Google Play, then open it
+                    <p className="leading-relaxed">
+                      Install the free, open-source <strong>HTTP Shortcuts</strong> app from Google Play and open it
                       once.
                     </p>
                     <a
@@ -564,14 +564,14 @@ export function SettingsTab(props = {}) {
                     </a>
                   </div>
 
-                  <div className={`pt-2.5 border-t border-dashed space-y-2 ${theme.divider}`}>
+                  <div className={`pt-3 border-t border-dashed space-y-2 ${theme.divider}`}>
                     <p className={`font-display font-bold ${theme.textAccent}`}>
                       Step 2 · Download Your Personalized Shortcut
                     </p>
-                    <p className="leading-relaxed font-medium">
+                    <p className="leading-relaxed">
                       Save <code className="font-mono">tolv-android-shortcut.json</code> to your{' '}
-                      <strong>Downloads</strong> folder (your endpoint &amp;{' '}
-                      <code className="font-mono">X-Shortcut-Token</code> are already pre-filled).
+                      <strong>Downloads</strong> folder (your endpoint and{' '}
+                      <code className="font-mono">X-Shortcut-Token</code> are pre-filled).
                     </p>
                     <button
                       type="button"
@@ -590,66 +590,95 @@ export function SettingsTab(props = {}) {
                     </button>
                   </div>
 
-                  <div className={`pt-2.5 border-t border-dashed space-y-2 ${theme.divider}`}>
+                  <div className={`pt-3 border-t border-dashed space-y-2 ${theme.divider}`}>
                     <p className={`font-display font-bold ${theme.textAccent}`}>
                       Step 3 · Import &amp; Verify
                     </p>
-                    <ol className="list-decimal list-inside space-y-1 leading-relaxed font-medium">
+                    <ol className="list-decimal list-inside space-y-1.5 leading-relaxed">
                       <li>
                         In HTTP Shortcuts, tap <strong>⋮</strong> (top right) → <strong>Import / Export</strong> →{' '}
-                        <strong>Import from File</strong> and select{' '}
-                        <code className="font-mono">tolv-android-shortcut.json</code>.
+                        <strong>Import from File</strong>.
                       </li>
                       <li>
-                        Tap <strong>Tolv Quick Log</strong> once inside the app (or test below) to confirm your wallets
-                        and categories load.
+                        Choose <code className="font-mono">tolv-android-shortcut.json</code> from{' '}
+                        <strong>Downloads</strong>.
+                      </li>
+                      <li>
+                        Tap <strong>Tolv Quick Log</strong> once (or tap <strong>Test Connection</strong> below) to
+                        confirm your wallets and categories load.
                       </li>
                     </ol>
                     {renderConnectionTestRow()}
                   </div>
-                </div>
 
-                <div className={`${theme.well} p-3 rounded-2xl space-y-2 text-[11px] ${theme.textPrimary}`}>
-                  <p className={`font-display font-bold ${theme.textAccent}`}>
-                    Step 4 · Run While Locked or Without Opening Any App
-                  </p>
-                  <div className="space-y-1.5 leading-relaxed font-medium">
-                    <p>
-                      <strong>A. Quick Settings Tile (Lock Screen &amp; Any Screen):</strong>{' '}
-                      Long-press <strong>Tolv Quick Log</strong> → <strong>Edit</strong> →{' '}
-                      <strong>Trigger &amp; Execution Settings</strong> → enable{' '}
-                      <strong>Allow triggering via Quick Settings Tile</strong> → save. Pull down Quick Settings, tap{' '}
-                      <strong>Edit (pencil)</strong>, and drag <strong>Trigger shortcut</strong> into your active tiles.
+                  <div className={`pt-3 border-t border-dashed space-y-3 ${theme.divider}`}>
+                    <p className={`font-display font-bold ${theme.textAccent}`}>
+                      Step 4 · Run While Locked or Without Opening Any App
                     </p>
-                    <p>
-                      <strong>B. Lock Screen Button, Back Tap, or Power Key:</strong> In{' '}
-                      <strong>Tolv Quick Log</strong> → <strong>Edit</strong> →{' '}
-                      <strong>Trigger &amp; Execution Settings</strong>, enable{' '}
-                      <strong>Allow triggering via secondary launcher app</strong> → save. This exposes a headless{' '}
-                      <strong>Trigger shortcut</strong> action you can bind directly without opening HTTP Shortcuts:
-                    </p>
-                    <ul className={`list-disc list-inside pl-2 space-y-1 text-[11px] ${theme.textPrimary}`}>
-                      <li>
-                        <strong>Lock Screen Corner:</strong> <strong>Settings → Wallpaper &amp; style → Lock screen → Shortcuts</strong>{' '}
-                        (or Samsung Lock Screen editor) → assign <strong>Trigger shortcut</strong>.
-                      </li>
-                      <li>
-                        <strong>Back Tap:</strong> Pixel: <strong>Settings → System → Gestures → Quick Tap → Open app → Trigger shortcut</strong>.
-                        Samsung: <strong>Good Lock → RegiStar → Back-Tap → Open app → Trigger shortcut</strong>.
-                      </li>
-                      <li>
-                        <strong>Power / Side Key:</strong> Samsung: <strong>Settings → Advanced features → Side button → Double press → Open app → Trigger shortcut</strong>.
-                      </li>
-                    </ul>
-                    <p>
-                      <strong>C. Home Screen 1-Tap Icon:</strong> Long-press{' '}
-                      <strong>Tolv Quick Log</strong> → <strong>Place on Home Screen</strong> (or drop an HTTP
-                      Shortcuts 1×1 widget).
-                    </p>
-                    <p className={`text-[11px] pt-1 border-t border-dashed ${theme.divider} ${theme.textPrimary}`}>
-                      <strong>Lock Screen note:</strong> Because Tolv asks for amount &amp; category via input dialogs,
-                      triggering from a locked phone prompts your fingerprint/PIN once, then opens the logging pop-up
-                      directly — neither Tolv nor HTTP Shortcuts opens.
+
+                    <div className="space-y-1.5">
+                      <p className="font-display font-bold">
+                        Quick Settings Tile (Lock Screen &amp; Any Screen)
+                      </p>
+                      <ol className="list-decimal list-inside space-y-1 leading-relaxed">
+                        <li>
+                          Long-press <strong>Tolv Quick Log</strong> → <strong>Edit</strong> →{' '}
+                          <strong>Trigger &amp; Execution Settings</strong>.
+                        </li>
+                        <li>
+                          Enable <strong>Allow triggering via Quick Settings Tile</strong> and save.
+                        </li>
+                        <li>
+                          Swipe down Quick Settings, tap <strong>Edit (pencil)</strong>, and drag{' '}
+                          <strong>Trigger shortcut</strong> into your tiles.
+                        </li>
+                      </ol>
+                    </div>
+
+                    <div className="space-y-1.5">
+                      <p className="font-display font-bold">
+                        Lock Screen Button, Back Tap, or Power Key
+                      </p>
+                      <ol className="list-decimal list-inside space-y-1 leading-relaxed">
+                        <li>
+                          In <strong>Trigger &amp; Execution Settings</strong>, enable{' '}
+                          <strong>Allow triggering via secondary launcher app</strong> and save.
+                        </li>
+                        <li>
+                          Assign the new <strong>Trigger shortcut</strong> action in Android settings:
+                          <ul className="list-disc list-inside pl-4 mt-1 space-y-1 leading-relaxed">
+                            <li>
+                              <strong>Lock Screen:</strong> Settings → Wallpaper &amp; style → Lock screen → Shortcuts
+                            </li>
+                            <li>
+                              <strong>Back Tap (Pixel):</strong> Settings → System → Gestures → Quick Tap → Open app
+                            </li>
+                            <li>
+                              <strong>Back Tap (Samsung):</strong> Good Lock → RegiStar → Back-Tap → Open app
+                            </li>
+                            <li>
+                              <strong>Side Key (Samsung):</strong> Settings → Advanced features → Side button → Double
+                              press → Open app
+                            </li>
+                          </ul>
+                        </li>
+                      </ol>
+                    </div>
+
+                    <div className="space-y-1">
+                      <p className="font-display font-bold">
+                        Home Screen 1-Tap Icon
+                      </p>
+                      <p className="leading-relaxed">
+                        Long-press <strong>Tolv Quick Log</strong> → <strong>Place on Home Screen</strong> (or add an
+                        HTTP Shortcuts 1×1 widget).
+                      </p>
+                    </div>
+
+                    <p className="leading-relaxed">
+                      <strong>Locked phone behavior:</strong> Triggering from the Lock Screen asks for your fingerprint
+                      or PIN once for security, then pops up the logging prompts right on screen without opening Tolv or
+                      HTTP Shortcuts.
                     </p>
                   </div>
                 </div>
