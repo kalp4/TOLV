@@ -238,7 +238,7 @@ export function StatementModal(props = {}) {
           </span>
         </div>
 
-        <div className="w-full max-w-full min-w-0 flex gap-1.5 overflow-x-auto touch-pan-x no-scrollbar px-0.5 py-1 flex-nowrap md:flex-wrap md:overflow-visible md:px-0">
+        <div className="min-w-0 flex gap-1.5 overflow-x-auto touch-pan-x no-scrollbar -mx-3 px-3 -mt-2 pt-2 -mb-3 pb-4 flex-nowrap md:flex-wrap md:overflow-visible md:mx-0 md:px-0 md:mt-0 md:pt-0.5 md:mb-0 md:pb-1">
           {STATEMENT_RANGE_PRESETS.map((preset) => (
             <SelectionChip
               key={preset.id}

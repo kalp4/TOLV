@@ -62,10 +62,10 @@
     --v-elevated-shadow-active: 0 1px 0 rgba(10, 13, 22, 0.85);
     --v-hero-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.07), 0 4px 0 rgba(10, 13, 22, 0.88), 0 14px 32px -12px rgba(0, 0, 0, 0.42);
     --v-pill-idle-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05), 0 2px 0 rgba(10, 13, 22, 0.82);
-    --v-pill-active-shadow: inset 0 1.5px 0 rgba(255, 255, 255, 0.38), 0 3px 0 rgba(10, 13, 22, 0.88), 0 8px 18px -6px rgba(196, 240, 66, 0.28);
+    --v-pill-active-shadow: inset 0 1.5px 0 rgba(255, 255, 255, 0.38), 0 3px 0 rgba(10, 13, 22, 0.88), 0 5px 12px -4px rgba(196, 240, 66, 0.28);
     --v-pill-active-shadow-pressed: 0 1px 0 rgba(10, 13, 22, 0.88);
     --v-numpad-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 3px 0 rgba(10, 13, 22, 0.9);
-    --v-primary-btn-shadow: inset 0 1.5px 0 rgba(255, 255, 255, 0.38), 0 4px 0 rgba(10, 13, 22, 0.9), 0 10px 22px -6px rgba(196, 240, 66, 0.30);
+    --v-primary-btn-shadow: inset 0 1.5px 0 rgba(255, 255, 255, 0.38), 0 4px 0 rgba(10, 13, 22, 0.9), 0 7px 14px -4px rgba(196, 240, 66, 0.30);
     --v-primary-btn-shadow-active: 0 2px 0 rgba(10, 13, 22, 0.9);
     --v-dock-shadow: inset 0 1.5px 0 rgba(255, 255, 255, 0.09), 0 4px 0 rgba(10, 13, 22, 0.85), 0 14px 32px rgba(0, 0, 0, 0.44);
     --v-lens-shadow: inset 0 1.5px 0 rgba(255, 255, 255, 0.38), 0 2px 0 rgba(10, 13, 22, 0.85), 0 5px 14px -4px rgba(196, 240, 66, 0.26);
@@ -216,27 +216,6 @@
 .no-scrollbar {
   -ms-overflow-style: none;
   scrollbar-width: none;
-}
-
-.thin-x-scroll {
-  overflow-x: auto;
-  overflow-y: hidden;
-  -webkit-overflow-scrolling: touch;
-  scrollbar-width: thin;
-  scrollbar-color: var(--v-border-strong) transparent;
-}
-
-.thin-x-scroll::-webkit-scrollbar {
-  height: 4px;
-}
-
-.thin-x-scroll::-webkit-scrollbar-track {
-  background: transparent;
-}
-
-.thin-x-scroll::-webkit-scrollbar-thumb {
-  background-color: var(--v-border-strong);
-  border-radius: 9999px;
 }
 
 .tabular-nums {
@@ -671,7 +650,7 @@
     background-color: var(--v-expense);
     color: var(--v-on-expense);
     border: 2px solid var(--v-outline);
-    box-shadow: 0 3px 0 var(--v-outline), 0 8px 20px -6px rgba(var(--v-expense-rgb), 0.38);
+    box-shadow: 0 3px 0 var(--v-outline), 0 6px 14px -4px rgba(var(--v-expense-rgb), 0.34);
   }
 
   .v-danger-btn:active {
@@ -838,7 +817,7 @@
     background-color: var(--v-income);
     color: var(--v-on-income);
     border: 2px solid var(--v-outline);
-    box-shadow: inset 0 1.5px 0 rgba(255, 255, 255, 0.45), 0 4px 0 var(--v-outline), 0 10px 24px -6px rgba(var(--v-income-rgb), 0.38);
+    box-shadow: inset 0 1.5px 0 rgba(255, 255, 255, 0.45), 0 4px 0 var(--v-outline), 0 7px 14px -4px rgba(var(--v-income-rgb), 0.34);
   }
 
   .v-primary-btn-income:active {
@@ -849,7 +828,7 @@
     background-color: var(--v-transfer);
     color: var(--v-on-transfer);
     border: 2px solid var(--v-outline);
-    box-shadow: inset 0 1.5px 0 rgba(255, 255, 255, 0.5), 0 4px 0 var(--v-outline), 0 10px 24px -6px rgba(var(--v-transfer-rgb), 0.36);
+    box-shadow: inset 0 1.5px 0 rgba(255, 255, 255, 0.5), 0 4px 0 var(--v-outline), 0 7px 14px -4px rgba(var(--v-transfer-rgb), 0.32);
   }
 
   .v-primary-btn-transfer:active {

@@ -1512,8 +1512,8 @@ export function buildCssVarsForPalette(palette) {
   const darkHighlightAlpha = p.activeInk === '#FFFFFF' ? 0.16 : 0.38;
 
   const pillActiveShadow = isDark
-    ? `inset 0 1.5px 0 rgba(255, 255, 255, ${darkHighlightAlpha}), 0 3px 0 rgba(${outlineRgb}, 0.88), 0 8px 18px -6px rgba(${accentRgb}, 0.28)`
-    : `inset 0 1.5px 0 rgba(255, 255, 255, 0.28), 0 3px 0 rgba(${outlineRgb}, 0.28), 0 6px 16px -4px rgba(${accentRgb}, 0.26)`;
+    ? `inset 0 1.5px 0 rgba(255, 255, 255, ${darkHighlightAlpha}), 0 3px 0 rgba(${outlineRgb}, 0.88), 0 5px 12px -4px rgba(${accentRgb}, 0.28)`
+    : `inset 0 1.5px 0 rgba(255, 255, 255, 0.28), 0 3px 0 rgba(${outlineRgb}, 0.28), 0 4px 11px -3px rgba(${accentRgb}, 0.25)`;
 
   const pillActiveShadowPressed = isDark
     ? `0 1px 0 rgba(${outlineRgb}, 0.88)`
@@ -1524,8 +1524,8 @@ export function buildCssVarsForPalette(palette) {
     : `inset 0 1.5px 0 rgba(255, 255, 255, 0.95), 0 3px 0 ${p.outline}`;
 
   const primaryBtnShadow = isDark
-    ? `inset 0 1.5px 0 rgba(255, 255, 255, ${darkHighlightAlpha}), 0 4px 0 rgba(${outlineRgb}, 0.9), 0 10px 22px -6px rgba(${accentRgb}, 0.30)`
-    : `inset 0 1.5px 0 rgba(255, 255, 255, 0.28), 0 4px 0 ${p.outline}, 0 8px 22px -6px rgba(${accentRgb}, 0.34)`;
+    ? `inset 0 1.5px 0 rgba(255, 255, 255, ${darkHighlightAlpha}), 0 4px 0 rgba(${outlineRgb}, 0.9), 0 7px 14px -4px rgba(${accentRgb}, 0.30)`
+    : `inset 0 1.5px 0 rgba(255, 255, 255, 0.28), 0 4px 0 ${p.outline}, 0 6px 14px -4px rgba(${accentRgb}, 0.32)`;
 
   const primaryBtnShadowActive = isDark
     ? `0 2px 0 rgba(${outlineRgb}, 0.9)`

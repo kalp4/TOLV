@@ -323,10 +323,10 @@ export function SettingsTab(props = {}) {
 
   return (
     <div
-      className={`flex-1 min-h-0 custom-scroll pb-[calc(96px+var(--v-dock-bottom,10px))] lg:pb-6 ${tabTransitionClass}`}
+      className={`flex-1 min-h-0 custom-scroll -mx-4 px-4 pt-1 -mt-1 lg:-mx-5 lg:px-5 pb-[calc(96px+var(--v-dock-bottom,10px))] lg:pb-6 ${tabTransitionClass}`}
     >
       <div className="grid grid-cols-1 gap-3 lg:grid-cols-12 lg:gap-5 xl:gap-6 lg:items-start">
-        <div className="grid grid-cols-1 gap-3 lg:gap-4 lg:col-span-5 xl:col-span-4">
+        <div className="grid grid-cols-1 gap-3 lg:gap-4 lg:col-span-6 xl:col-span-5">
           <div className={`p-4 rounded-3xl space-y-2.5 ${theme.card}`}>
         <div className="space-y-2.5">
           <div className="flex items-center justify-between gap-2 flex-wrap">
@@ -743,7 +743,7 @@ export function SettingsTab(props = {}) {
           {renderSessionCard('hidden lg:flex')}
         </div>
 
-        <div className="contents lg:block lg:col-span-7 xl:col-span-8">
+        <div className="contents lg:block lg:col-span-6 xl:col-span-7">
           <div className={`space-y-2.5 ${settingsSection === 'budgets' ? 'block animate-tab-right' : 'hidden lg:block'}`}>
             <div className="flex items-center justify-between px-1">
               <span className={`text-[11px] font-display font-bold ${theme.textMuted}`}>

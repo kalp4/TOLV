@@ -657,7 +657,7 @@ export function ThemesTab(props = {}) {
   const showCustomSection = galleryFilter === 'all' || galleryFilter === 'custom';
 
   return (
-    <div className={`flex-1 min-h-0 flex flex-col gap-2.5 overflow-hidden ${tabTransitionClass}`}>
+    <div className={`flex-1 min-h-0 -mx-4 px-4 pt-1 -mt-1 flex flex-col gap-2.5 overflow-hidden ${tabTransitionClass}`}>
       {/* Top Studio Bar */}
       <div className="space-y-2 shrink-0">
         <div className="flex flex-col gap-2 lg:flex-row lg:items-center lg:justify-between">
@@ -802,11 +802,11 @@ export function ThemesTab(props = {}) {
       {studioView === 'gallery' && (
         <div
           key="themes-gallery"
-          className="flex-1 min-h-0 custom-scroll space-y-3.5 pb-[calc(96px+var(--v-dock-bottom,10px))] lg:pb-6 animate-tab"
+          className="flex-1 min-h-0 custom-scroll -mx-3 px-3 pt-1 -mt-1 space-y-3.5 pb-[calc(96px+var(--v-dock-bottom,10px))] lg:pb-6 animate-tab"
         >
           {/* Quick Filter & Dual-Mode Info Strip */}
           <div className="flex items-center justify-between gap-2 flex-wrap">
-            <div className="flex items-center gap-1.5 overflow-x-auto touch-pan-x overscroll-x-contain no-scrollbar px-0.5 pt-0.5 pb-1.5">
+            <div className="flex items-center gap-1.5 overflow-x-auto touch-pan-x overscroll-x-contain no-scrollbar -mx-3 px-3 -mt-2 pt-2 -mb-3 pb-4">
               {GALLERY_FILTERS.map((filter) => (
                 <SelectionChip
                   key={filter.id}

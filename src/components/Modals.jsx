@@ -187,7 +187,6 @@ export function AccountModal(props = {}) {
           value={currency}
           onChange={setCurrency}
           quickCodes={[homeCurrency]}
-          showSymbolOnChips
         />
       </div>
 
@@ -195,7 +194,7 @@ export function AccountModal(props = {}) {
         <label className={`text-[11px] font-display font-bold uppercase tracking-wide ${theme.textMuted}`}>
           Account Type
         </label>
-        <div className="w-full max-w-full min-w-0 flex gap-1.5 overflow-x-auto no-scrollbar px-0.5 pb-2 pt-0.5">
+        <div className="min-w-0 flex gap-1.5 overflow-x-auto no-scrollbar -mx-3 px-3 -mt-2 pt-2 -mb-3 pb-4">
           {typeOptions.map((option) => (
             <SelectionChip
               key={option}
@@ -737,7 +736,7 @@ export function TransactionModal(props = {}) {
             <label className={`text-[11px] font-display font-bold uppercase tracking-wide ${theme.textMuted}`}>
               To Account
             </label>
-            <div className="w-full max-w-full min-w-0 flex gap-1.5 overflow-x-auto no-scrollbar px-0.5 pb-2 pt-0.5">
+            <div className="min-w-0 flex gap-1.5 overflow-x-auto no-scrollbar -mx-3 px-3 -mt-2 pt-2 -mb-3 pb-4">
               {wallets
                 .filter((w) => w.id !== walletId)
                 .map((w) => {
@@ -805,7 +804,7 @@ export function TransactionModal(props = {}) {
           <label className={`text-[11px] font-display font-bold uppercase tracking-wide ${theme.textMuted}`}>
             Category
           </label>
-          <div className="w-full max-w-full min-w-0 flex gap-1.5 overflow-x-auto no-scrollbar px-0.5 pb-2 pt-0.5">
+          <div className="min-w-0 flex gap-1.5 overflow-x-auto no-scrollbar -mx-3 px-3 -mt-2 pt-2 -mb-3 pb-4">
             <SelectionChip
               theme={theme}
               active={!selectedCategory}
@@ -982,7 +981,7 @@ export function TransactionModal(props = {}) {
                       </button>
                     </div>
 
-                    <div className="w-full max-w-full min-w-0 flex gap-1.5 overflow-x-auto no-scrollbar px-0.5 pb-1.5 pt-0.5">
+                    <div className="min-w-0 flex gap-1.5 overflow-x-auto no-scrollbar -mx-2.5 px-2.5 -mt-2 pt-2 -mb-3 pb-4">
                       {settleWalletChoices.map((w, index) => (
                         <SelectionChip
                           key={w.id}

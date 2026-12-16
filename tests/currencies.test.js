@@ -224,7 +224,7 @@ test('supports strictly UN-recognized currencies, dynamic Intl metadata, search,
   }
 });
 
-test('default quick currencies are INR, USD, EUR, AED, GHS and CurrencyPicker exposes scroll cues and Other panel', () => {
+test('default quick currencies are INR, USD, EUR, AED, GHS and CurrencyPicker fits without horizontal scrolling', () => {
   assert.deepEqual(
     CURRENCIES.map((c) => c.code),
     ['INR', 'USD', 'EUR', 'AED', 'GHS']
@@ -240,9 +240,10 @@ test('default quick currencies are INR, USD, EUR, AED, GHS and CurrencyPicker ex
   assert.ok(convertCurrencyAmount(100, 'USD', 'GHS', DEFAULT_RATES_USD) > 100);
 
   const controlsSrc = readFileSync(new URL('../src/components/Controls.jsx', import.meta.url), 'utf8');
-  assert.ok(controlsSrc.includes('thin-x-scroll'), 'CurrencyPicker should use visible horizontal scroll track');
-  assert.ok(controlsSrc.includes('Scroll currencies left'));
-  assert.ok(controlsSrc.includes('Scroll currencies right'));
+  assert.equal(controlsSrc.includes('thin-x-scroll'), false, 'CurrencyPicker should not use horizontal scroll container');
+  assert.equal(controlsSrc.includes('Scroll currencies left'), false);
+  assert.equal(controlsSrc.includes('Scroll currencies right'), false);
+  assert.ok(controlsSrc.includes('flex-wrap items-center'));
   assert.ok(controlsSrc.includes('aria-label="Other currencies"'));
   assert.equal(controlsSrc.includes('<span>Other</span>'), false);
   assert.equal(controlsSrc.includes('<span>All</span>'), false);

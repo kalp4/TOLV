@@ -202,7 +202,7 @@ export function AccountsTab(props = {}) {
         )}
 
         {personBalances.length > 0 && setActivityPersonFilter && (
-          <div className="w-full flex items-center gap-1.5 overflow-x-auto touch-pan-x no-scrollbar px-0.5 pt-0.5 pb-1.5">
+          <div className="flex items-center gap-1.5 overflow-x-auto touch-pan-x no-scrollbar -mx-3 px-3 -mt-2 pt-2 -mb-3 pb-4">
             {personBalances.map((person) => {
               const active = activityPersonFilter === person.key;
               return (
@@ -338,7 +338,7 @@ export function AccountsTab(props = {}) {
             {clearingPersonKey === selectedPerson.key && onClearPersonSplits && activeClearEntry && (
               <div className="space-y-2 pt-1.5 border-t border-dashed border-current/15 animate-tab">
                 {selectedPersonPendingCurrencies.length > 1 && (
-                  <div className="flex gap-1.5 overflow-x-auto touch-pan-x no-scrollbar px-0.5 pt-0.5 pb-1">
+                  <div className="flex gap-1.5 overflow-x-auto touch-pan-x no-scrollbar -mx-3 px-3 -mt-2 pt-2 -mb-3 pb-4">
                     {selectedPerson.pendingByCurrency.map((c) => (
                       <SelectionChip
                         key={c.currency}
@@ -387,7 +387,7 @@ export function AccountsTab(props = {}) {
 
             {settlingPersonKey === selectedPerson.key && accounts.length > 0 && (
               <div className="space-y-2 pt-1 border-t border-dashed border-current/15 animate-tab">
-                <div className="flex gap-1.5 overflow-x-auto touch-pan-x no-scrollbar px-0.5 pt-0.5 pb-1.5">
+                <div className="flex gap-1.5 overflow-x-auto touch-pan-x no-scrollbar -mx-3 px-3 -mt-2 pt-2 -mb-3 pb-4">
                   {matchingSettleAccounts.map((w, index) => {
                     const wCurr = normalizeCurrencyCode(w.currency || baseHome, baseHome);
                     return (
@@ -509,7 +509,7 @@ export function AccountsTab(props = {}) {
     );
 
   return (
-    <div className={`flex-1 min-h-0 flex flex-col gap-2.5 overflow-hidden lg:grid lg:grid-cols-12 lg:gap-5 xl:gap-6 lg:items-stretch ${tabTransitionClass}`}>
+    <div className={`flex-1 min-h-0 -mx-4 px-4 pt-1 -mt-1 flex flex-col gap-2.5 overflow-hidden lg:grid lg:grid-cols-12 lg:gap-5 xl:gap-6 lg:items-stretch ${tabTransitionClass}`}>
       <div className="contents lg:flex lg:flex-col lg:col-span-4 xl:col-span-5 lg:min-h-0 lg:gap-2.5">
         <div className="shrink-0 lg:shrink lg:flex-1 lg:min-h-0 lg:flex lg:flex-col space-y-1.5">
           <div className="flex items-center justify-between gap-2 shrink-0">
@@ -535,7 +535,7 @@ export function AccountsTab(props = {}) {
             </div>
           </div>
 
-          <div className="w-full flex gap-2.5 overflow-x-auto touch-pan-x overscroll-x-contain no-scrollbar px-0.5 pt-0.5 pb-2.5 md:grid md:grid-cols-2 md:gap-2.5 md:max-h-[340px] md:overflow-y-auto md:custom-scroll md:px-0.5 md:pb-3 lg:flex lg:flex-col lg:flex-1 lg:min-h-0 lg:max-h-none lg:overflow-y-auto lg:overflow-x-hidden lg:pb-6 lg:px-0.5 xl:grid xl:grid-cols-2 xl:auto-rows-max xl:gap-2.5">
+          <div className="flex gap-2.5 overflow-x-auto touch-pan-x overscroll-x-contain no-scrollbar -mx-3 px-3 -mt-1.5 pt-2 -mb-2.5 pb-4 md:grid md:grid-cols-2 md:gap-2.5 md:max-h-[340px] md:overflow-y-auto md:custom-scroll md:-mx-2 md:px-2 md:mt-0 md:pt-0.5 md:mb-0 md:pb-3 lg:flex lg:flex-col lg:flex-1 lg:min-h-0 lg:max-h-none lg:overflow-y-auto lg:overflow-x-hidden lg:pb-6 xl:grid xl:grid-cols-2 xl:auto-rows-max xl:gap-2.5">
             {accounts.map((account, index) => {
               const isFiltered = activityAccountFilter === account.id;
               const accent = account.color || ACCOUNT_COLORS[index % ACCOUNT_COLORS.length];

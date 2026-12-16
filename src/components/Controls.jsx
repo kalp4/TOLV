@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ChevronLeft, ChevronRight, Globe, Minus, Plus, Search, X } from 'lucide-react';
+import { Globe, Minus, Plus, Search, X } from 'lucide-react';
 import {
   ICON_CATALOG,
   ICON_GROUPS,
@@ -255,7 +255,7 @@ export function ColorSwatchPicker({ theme, label = 'Accent Color', colors, value
         </label>
         <span className={`text-[11px] font-mono font-bold uppercase ${theme.textMuted}`}>{value}</span>
       </div>
-      <div className="flex items-center gap-2 overflow-x-auto no-scrollbar -mx-1.5 px-1.5 py-1.5">
+      <div className="flex items-center gap-2 overflow-x-auto no-scrollbar -mx-3 px-3 -my-1 py-2.5">
         {colors.map((hex) => {
           const selected = String(value || '').toLowerCase() === hex.toLowerCase();
           return (
@@ -390,7 +390,7 @@ export function IconPicker({ selectedIcon, onSelectIcon, theme, defaultGroup = '
           )}
         </div>
 
-        <div className="flex gap-1.5 overflow-x-auto no-scrollbar -mx-1 px-1 pb-2 pt-0.5">
+        <div className="flex gap-1.5 overflow-x-auto no-scrollbar -mx-3 px-3 -mt-2 pt-2 -mb-3 pb-4">
           {ICON_GROUPS.map((group) => {
             const active = activeGroup === group && !searchQuery;
             return (
@@ -866,7 +866,7 @@ export function SplitSharePicker({
         </div>
 
         {splitPeople.length > 0 && (
-          <div className="flex items-center gap-1.5 overflow-x-auto touch-pan-x no-scrollbar px-0.5 pt-0.5 pb-1.5">
+          <div className="flex items-center gap-1.5 overflow-x-auto touch-pan-x no-scrollbar -mx-2.5 px-2.5 -mt-2 pt-2 -mb-3 pb-4">
             {splitPeople.slice(0, 6).map((person) => {
               const selected = String(splitState.splitWith || '').trim().toLowerCase() === person.toLowerCase();
               return (
@@ -978,7 +978,7 @@ export function CurrencySearchPanel({
         {trailingAction}
       </div>
 
-      <div className={`grid grid-cols-1 sm:grid-cols-2 gap-1.5 ${maxHeightClass} overflow-y-auto custom-scroll pr-0.5`}>
+      <div className={`grid grid-cols-1 sm:grid-cols-2 gap-1.5 ${maxHeightClass} overflow-y-auto custom-scroll -mx-2 px-2 pt-1.5 pb-3.5`}>
         {filteredList.length === 0 ? (
           <div className={`col-span-1 sm:col-span-2 py-4 text-center text-xs font-display ${theme.textMuted}`}>
             No matching UN currency found
@@ -1028,13 +1028,10 @@ export function CurrencyPicker({
   value = 'INR',
   onChange,
   quickCodes = [],
-  showSymbolOnChips = false,
   expanded: controlledExpanded,
   onToggleExpanded = null
 }) {
   const [internalExpanded, setInternalExpanded] = useState(false);
-  const scrollTrackRef = useRef(null);
-  const [scrollState, setScrollState] = useState({ left: false, right: false });
 
   const isExpanded = typeof controlledExpanded === 'boolean' ? controlledExpanded : internalExpanded;
   const setExpanded = (next) => {
@@ -1062,131 +1059,27 @@ export function CurrencyPicker({
     return out;
   }, [activeCode, quickCodes]);
 
-  const updateScrollState = useCallback(() => {
-    const el = scrollTrackRef.current;
-    if (!el) return;
-    const maxScroll = Math.max(0, el.scrollWidth - el.clientWidth);
-    const nextLeft = el.scrollLeft > 4;
-    const nextRight = maxScroll > 4 && el.scrollLeft < maxScroll - 4;
-    setScrollState((prev) =>
-      prev.left === nextLeft && prev.right === nextRight
-        ? prev
-        : { left: nextLeft, right: nextRight }
-    );
-  }, []);
-
-  useEffect(() => {
-    if (isExpanded) return undefined;
-    const el = scrollTrackRef.current;
-    if (!el) return undefined;
-
-    const raf =
-      typeof requestAnimationFrame === 'function'
-        ? requestAnimationFrame(updateScrollState)
-        : null;
-    if (!raf) {
-      const timer = setTimeout(updateScrollState, 0);
-      return () => clearTimeout(timer);
-    }
-
-    let observer = null;
-    if (typeof ResizeObserver === 'function') {
-      observer = new ResizeObserver(updateScrollState);
-      observer.observe(el);
-    }
-    window.addEventListener('resize', updateScrollState);
-
-    return () => {
-      if (typeof cancelAnimationFrame === 'function') cancelAnimationFrame(raf);
-      observer?.disconnect();
-      window.removeEventListener('resize', updateScrollState);
-    };
-  }, [isExpanded, quickList, updateScrollState]);
-
-  useEffect(() => {
-    if (isExpanded) return;
-    const el = scrollTrackRef.current;
-    if (!el || el.scrollWidth <= el.clientWidth) return;
-    const activeChip = el.querySelector('[aria-pressed="true"]');
-    if (activeChip && typeof activeChip.scrollIntoView === 'function') {
-      activeChip.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'nearest' });
-    }
-  }, [activeCode, isExpanded]);
-
-  const scrollTrackBy = (delta) => {
-    const el = scrollTrackRef.current;
-    if (!el) return;
-    playQuickChip();
-    el.scrollBy({ left: delta, behavior: 'smooth' });
-  };
-
-  const scrollMaskStyle =
-    scrollState.left || scrollState.right
-      ? {
-          maskImage: `linear-gradient(to right, ${
-            scrollState.left ? 'transparent 0%, black 14px' : 'black 0%'
-          }, ${scrollState.right ? 'black calc(100% - 14px), transparent 100%' : 'black 100%'})`,
-          WebkitMaskImage: `linear-gradient(to right, ${
-            scrollState.left ? 'transparent 0%, black 14px' : 'black 0%'
-          }, ${scrollState.right ? 'black calc(100% - 14px), transparent 100%' : 'black 100%'})`
-        }
-      : undefined;
-
   return (
     <div className="space-y-2 w-full max-w-full min-w-0">
       {!isExpanded ? (
-        <div className="w-full max-w-full min-w-0 flex items-start gap-1">
-          <div className="flex-1 min-w-0 flex items-center gap-1">
-            {scrollState.left && (
-              <button
-                type="button"
-                aria-label="Scroll currencies left"
-                onClick={() => scrollTrackBy(-140)}
-                className={`w-6 h-7 rounded-full flex items-center justify-center shrink-0 mb-1.5 tactile-press ${theme.pillIdle}`}
-              >
-                <ChevronLeft className="w-3.5 h-3.5" aria-hidden="true" />
-              </button>
-            )}
-            <div
-              ref={scrollTrackRef}
-              onScroll={updateScrollState}
-              style={scrollMaskStyle}
-              className="flex-1 min-w-0 flex items-center gap-1 touch-pan-x thin-x-scroll px-0.5 pt-0.5 pb-1.5"
+        <div className="w-full max-w-full min-w-0 flex flex-wrap items-center gap-x-[3px] gap-y-2 sm:gap-x-1">
+          {quickList.map((item) => (
+            <SelectionChip
+              key={item.code}
+              theme={theme}
+              active={activeCode === item.code}
+              className="!px-1.5 !py-[5px] !gap-[3px] !text-[10.5px]"
+              onClick={() => {
+                playQuickChip();
+                onChange?.(item.code);
+              }}
             >
-              {quickList.map((item) => (
-                <SelectionChip
-                  key={item.code}
-                  theme={theme}
-                  active={activeCode === item.code}
-                  className="!px-2 !py-1 !gap-1 !text-[11px]"
-                  onClick={() => {
-                    playQuickChip();
-                    onChange?.(item.code);
-                  }}
-                >
-                  <CurrencyBadge
-                    code={item.code}
-                    symbol={item.symbol}
-                    variant="symbol"
-                    active={activeCode === item.code}
-                    size={showSymbolOnChips ? 'sm' : 'xs'}
-                    theme={theme}
-                  />
-                  <span>{item.code}</span>
-                </SelectionChip>
-              ))}
-            </div>
-            {scrollState.right && (
-              <button
-                type="button"
-                aria-label="Scroll currencies right"
-                onClick={() => scrollTrackBy(140)}
-                className={`w-6 h-7 rounded-full flex items-center justify-center shrink-0 mb-1.5 tactile-press ${theme.pillIdle}`}
-              >
-                <ChevronRight className="w-3.5 h-3.5" aria-hidden="true" />
-              </button>
-            )}
-          </div>
+              <span className="opacity-75 font-semibold leading-none text-[10px]" aria-hidden="true">
+                {item.symbol}
+              </span>
+              <span className="leading-none">{item.code}</span>
+            </SelectionChip>
+          ))}
 
           <button
             type="button"
@@ -1197,7 +1090,7 @@ export function CurrencyPicker({
               playQuickChip();
               setExpanded(true);
             }}
-            className={`w-7 h-7 mt-0.5 rounded-full flex items-center justify-center shrink-0 transition-all duration-150 tactile-press ${theme.pillIdle}`}
+            className={`w-7 h-7 rounded-full flex items-center justify-center shrink-0 transition-all duration-150 tactile-press ${theme.pillIdle}`}
           >
             <Globe className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
           </button>

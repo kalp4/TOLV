@@ -161,7 +161,7 @@ export function InsightsControls({
   return (
     <div className="space-y-2 shrink-0">
       <div className="flex flex-col gap-2 lg:flex-row lg:items-center lg:justify-between">
-        <div className="lg:flex-1 lg:min-w-0 flex gap-1.5 overflow-x-auto touch-pan-x overscroll-x-contain no-scrollbar px-0.5 py-1.5 md:flex-wrap md:overflow-visible md:px-0 md:py-0.5">
+        <div className="lg:flex-1 lg:min-w-0 flex gap-1.5 overflow-x-auto touch-pan-x overscroll-x-contain no-scrollbar -mx-3 px-3 -mt-2 pt-2 -mb-3 pb-4 md:flex-wrap md:overflow-visible md:mx-0 md:px-0 md:mt-0 md:pt-0.5 md:mb-0 md:pb-0.5">
           {RANGE_PRESETS.map((preset) => (
             <SelectionChip
               key={preset.id}
@@ -192,7 +192,7 @@ export function InsightsControls({
       <div className="space-y-1.5">
         <div className="flex items-center justify-between gap-2 flex-wrap">
           {availableCurrencies.length > 1 ? (
-            <div className="flex items-center gap-1.5 overflow-x-auto touch-pan-x overscroll-x-contain no-scrollbar px-0.5 pt-0.5 pb-1.5">
+            <div className="flex items-center gap-1.5 overflow-x-auto touch-pan-x overscroll-x-contain no-scrollbar -mx-3 px-3 -mt-2 pt-2 -mb-3 pb-4">
               {availableCurrencies.map((entry) => (
                 <SelectionChip
                   key={entry.code}
@@ -387,7 +387,7 @@ export function InsightsControls({
             </div>
 
             <div className="flex items-center justify-between gap-2 flex-wrap">
-              <div className="flex items-center gap-1.5 overflow-x-auto touch-pan-x no-scrollbar px-0.5 py-1">
+              <div className="flex items-center gap-1.5 overflow-x-auto touch-pan-x no-scrollbar -mx-2.5 px-2.5 -mt-2 pt-2 -mb-3 pb-4">
                 {[1, 10, 100, 1000, 5000].map((preset) => (
                   <button
                     key={preset}

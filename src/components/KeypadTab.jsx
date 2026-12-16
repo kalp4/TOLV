@@ -459,9 +459,9 @@ export function KeypadTab(props = {}) {
 
   return (
     <div
-      className={`flex-1 min-h-0 w-full max-w-full flex flex-col gap-2 overflow-y-auto overflow-x-hidden overscroll-y-contain overscroll-x-none touch-pan-y no-scrollbar md:grid md:grid-cols-12 md:gap-5 md:items-start lg:gap-6 lg:items-stretch lg:overflow-hidden lg:pb-6 ${tabTransitionClass}`}
+      className={`flex-1 min-h-0 -mx-4 px-4 pt-1 -mt-1 flex flex-col gap-2 overflow-y-auto overflow-x-hidden overscroll-y-contain overscroll-x-none touch-pan-y no-scrollbar md:grid md:grid-cols-12 md:gap-5 md:items-start lg:gap-6 lg:items-stretch lg:overflow-hidden lg:pb-6 ${tabTransitionClass}`}
     >
-      <div className="contents md:flex md:flex-col md:gap-3 md:col-span-7 xl:col-span-5 md:min-w-0 lg:min-h-0 lg:overflow-y-auto lg:custom-scroll lg:pr-1 lg:pb-1">
+      <div className="contents md:flex md:flex-col md:gap-3 md:col-span-7 xl:col-span-5 md:min-w-0 lg:min-h-0 lg:overflow-y-auto lg:custom-scroll lg:-ml-3 lg:pl-3 lg:-mr-2 lg:pr-2 lg:pt-1 lg:-mt-1 lg:pb-3">
         <SegmentedControl
           theme={theme}
           ariaLabel="Transaction type"
@@ -587,7 +587,7 @@ export function KeypadTab(props = {}) {
           </div>
 
           {amountStr === '0' && recurringPresets.length > 0 ? (
-            <div className={`relative z-10 w-full flex items-center gap-1.5 ${isSplitActive ? 'mt-1.5 md:mt-2' : 'mt-2'} overflow-x-auto touch-pan-x no-scrollbar justify-start sm:justify-center md:flex-wrap md:overflow-visible px-0.5 pb-1 md:px-0`}>
+            <div className={`relative z-10 flex items-center gap-1.5 ${isSplitActive ? 'mt-1.5 md:mt-2' : 'mt-2'} overflow-x-auto touch-pan-x no-scrollbar justify-start sm:justify-center md:flex-wrap md:overflow-visible -mx-2.5 px-2.5 pb-2.5 md:mx-0 md:px-0 md:pb-1`}>
               {recurringPresets.map((preset) => {
                 const presetCurrency = normalizeCurrencyCode(
                   preset.currency || accountById.get(preset.walletId)?.currency || activeCurrency,
@@ -612,7 +612,7 @@ export function KeypadTab(props = {}) {
               })}
             </div>
           ) : (
-            <div className={`relative z-10 max-w-full flex items-center gap-1.5 overflow-x-auto touch-pan-x no-scrollbar px-0.5 ${isSplitActive ? 'mt-1.5 md:mt-2' : 'mt-2'} pb-1`}>
+            <div className={`relative z-10 max-w-full flex items-center gap-1.5 overflow-x-auto touch-pan-x no-scrollbar -mx-2.5 px-2.5 ${isSplitActive ? 'mt-1.5 md:mt-2' : 'mt-2'} pb-2.5`}>
               {quickAddAmounts.map((increment) => (
                 <button
                   key={increment}
@@ -723,7 +723,7 @@ export function KeypadTab(props = {}) {
             )}
           </div>
 
-          <div className="w-full flex gap-2 overflow-x-auto touch-pan-x overscroll-x-contain no-scrollbar px-0.5 pt-0.5 pb-2 md:flex-wrap md:overflow-visible md:px-0 md:pb-1.5">
+          <div className="flex gap-2 overflow-x-auto touch-pan-x overscroll-x-contain no-scrollbar -mx-3 px-3 -mt-2 pt-2 -mb-3 pb-4 md:flex-wrap md:overflow-visible md:mx-0 md:px-0 md:mt-0 md:pt-0.5 md:mb-0 md:pb-1.5">
             {accounts.length === 0 ? (
               <SelectionChip theme={theme} active={false} onClick={onOpenNewAccount}>
                 + Add your first account
@@ -759,7 +759,7 @@ export function KeypadTab(props = {}) {
 
           {entryType === 'transfer' && accounts.length > 1 && (
             <div className="space-y-1.5">
-              <div className="w-full flex gap-2 overflow-x-auto touch-pan-x overscroll-x-contain no-scrollbar px-0.5 pt-0.5 pb-2 md:flex-wrap md:overflow-visible md:px-0 md:pb-1.5">
+              <div className="flex gap-2 overflow-x-auto touch-pan-x overscroll-x-contain no-scrollbar -mx-3 px-3 -mt-2 pt-2 -mb-3 pb-4 md:flex-wrap md:overflow-visible md:mx-0 md:px-0 md:mt-0 md:pt-0.5 md:mb-0 md:pb-1.5">
                 {accounts
                   .filter((account) => account.id !== selectedAccountId)
                   .map((account, index) => {
@@ -848,7 +848,7 @@ export function KeypadTab(props = {}) {
                 + Custom
               </button>
             </div>
-            <div className="w-full flex gap-2 overflow-x-auto touch-pan-x overscroll-x-contain no-scrollbar px-0.5 pt-0.5 pb-2 md:flex-wrap md:overflow-visible md:px-0 md:pb-1.5">
+            <div className="flex gap-2 overflow-x-auto touch-pan-x overscroll-x-contain no-scrollbar -mx-3 px-3 -mt-2 pt-2 -mb-3 pb-4 md:flex-wrap md:overflow-visible md:mx-0 md:px-0 md:mt-0 md:pt-0.5 md:mb-0 md:pb-1.5">
               {filteredCategories.length === 0 ? (
                 <SelectionChip
                   theme={theme}

@@ -149,7 +149,7 @@ export function InsightsTab(props = {}) {
   const scrollPaddingClass = 'pb-[calc(96px+var(--v-dock-bottom,10px))] lg:pb-6';
 
   return (
-    <div className={`flex-1 min-h-0 flex flex-col gap-2.5 overflow-hidden ${tabTransitionClass}`}>
+    <div className={`flex-1 min-h-0 -mx-4 px-4 pt-1 -mt-1 flex flex-col gap-2.5 overflow-hidden ${tabTransitionClass}`}>
       <InsightsControls
         theme={theme}
         analyticsRange={analyticsRange}
