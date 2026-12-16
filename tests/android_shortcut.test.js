@@ -229,7 +229,7 @@ test('buildHttpShortcutsConfig strips query token, embeds header auth, and gener
   assert.equal(downloadHttpShortcutsConfig({ endpointUrl: 'https://tolv.app/api/shortcut', token }), false);
 });
 
-test('SettingsTab shows only HTTP Shortcuts for Android with lock-screen and headless trigger steps', () => {
+test('SettingsTab shows only HTTP Shortcuts for Android in a single inline flow', () => {
   const settingsSrc = readFileSync(new URL('../src/components/SettingsTab.jsx', import.meta.url), 'utf8');
 
   assert.equal(settingsSrc.includes('PWA Shortcuts'), false, 'PWA Shortcuts option should be removed');
@@ -237,4 +237,15 @@ test('SettingsTab shows only HTTP Shortcuts for Android with lock-screen and hea
   assert.ok(settingsSrc.includes('HTTP Shortcuts (Headless)'));
   assert.ok(settingsSrc.includes('Allow triggering via Quick Settings Tile'));
   assert.ok(settingsSrc.includes('Allow triggering via secondary launcher app'));
+
+  const step1Idx = settingsSrc.indexOf('Step 1 · Install HTTP Shortcuts');
+  const getAppIdx = settingsSrc.indexOf('Get HTTP Shortcuts');
+  const step2Idx = settingsSrc.indexOf('Step 2 · Download Your Personalized Shortcut');
+  const downloadBtnIdx = settingsSrc.indexOf('Download Android Shortcut (.json)');
+  const step3Idx = settingsSrc.indexOf('Step 3 · Import &amp; Verify');
+  const step4Idx = settingsSrc.indexOf('Step 4 · Run While Locked or Without Opening Any App');
+
+  assert.ok(step1Idx > -1 && getAppIdx > step1Idx, 'Get HTTP Shortcuts should appear inline under Step 1');
+  assert.ok(step2Idx > getAppIdx && downloadBtnIdx > step2Idx, 'Download button should appear inline under Step 2');
+  assert.ok(step3Idx > downloadBtnIdx && step4Idx > step3Idx, 'Steps 1-4 should follow a single top-to-bottom flow');
 });

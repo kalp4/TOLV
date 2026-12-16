@@ -543,64 +543,75 @@ export function SettingsTab(props = {}) {
                   open Tolv or HTTP Shortcuts.
                 </p>
 
-                <button
-                  type="button"
-                  disabled={!shortcutEndpointUrl || !settings?.shortcut_token}
-                  onClick={handleDownloadAndroidShortcut}
-                  className={`w-full py-3 px-4 rounded-full font-display font-bold text-xs flex items-center justify-center gap-2 tactile-press ${
-                    !shortcutEndpointUrl || !settings?.shortcut_token ? 'opacity-60 cursor-wait' : ''
-                  } ${theme.primaryBtnExpense}`}
-                >
-                  <Download className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                  <span>
-                    {androidConfigDownloaded
-                      ? 'Downloaded tolv-android-shortcut.json'
-                      : 'Download Android Shortcut (.json)'}
-                  </span>
-                </button>
+                <div className={`pt-2.5 border-t border-dashed space-y-3 text-[11px] ${theme.divider} ${theme.textSecondary}`}>
+                  <div className="space-y-2">
+                    <p className={`font-display font-bold ${theme.textPrimary}`}>
+                      Step 1 · Install HTTP Shortcuts
+                    </p>
+                    <p className="leading-relaxed font-medium">
+                      Install the free, open-source <strong>HTTP Shortcuts</strong> app from Google Play, then open it
+                      once.
+                    </p>
+                    <a
+                      href={HTTP_SHORTCUTS_PLAY_URL}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      onClick={() => playQuickChip()}
+                      className={`px-3.5 py-2 rounded-full text-[11px] font-display font-bold inline-flex items-center gap-1.5 tactile-press ${theme.pillIdle}`}
+                    >
+                      <span>Get HTTP Shortcuts</span>
+                      <ExternalLink className="w-3 h-3 shrink-0" aria-hidden="true" />
+                    </a>
+                  </div>
 
-                {renderConnectionTestRow(
-                  <a
-                    href={HTTP_SHORTCUTS_PLAY_URL}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    onClick={() => playQuickChip()}
-                    className={`px-3 py-1.5 rounded-full text-[11px] font-display font-bold inline-flex items-center gap-1.5 shrink-0 tactile-press ${theme.pillIdle}`}
-                  >
-                    <span>Get HTTP Shortcuts</span>
-                    <ExternalLink className="w-3 h-3 shrink-0" aria-hidden="true" />
-                  </a>
-                )}
+                  <div className={`pt-2.5 border-t border-dashed space-y-2 ${theme.divider}`}>
+                    <p className={`font-display font-bold ${theme.textPrimary}`}>
+                      Step 2 · Download Your Personalized Shortcut
+                    </p>
+                    <p className="leading-relaxed font-medium">
+                      Save <code className="font-mono">tolv-android-shortcut.json</code> to your{' '}
+                      <strong>Downloads</strong> folder (your endpoint &amp;{' '}
+                      <code className="font-mono">X-Shortcut-Token</code> are already pre-filled).
+                    </p>
+                    <button
+                      type="button"
+                      disabled={!shortcutEndpointUrl || !settings?.shortcut_token}
+                      onClick={handleDownloadAndroidShortcut}
+                      className={`w-full py-3 px-4 rounded-full font-display font-bold text-xs flex items-center justify-center gap-2 tactile-press ${
+                        !shortcutEndpointUrl || !settings?.shortcut_token ? 'opacity-60 cursor-wait' : ''
+                      } ${theme.primaryBtnExpense}`}
+                    >
+                      <Download className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                      <span>
+                        {androidConfigDownloaded
+                          ? 'Downloaded tolv-android-shortcut.json'
+                          : 'Download Android Shortcut (.json)'}
+                      </span>
+                    </button>
+                  </div>
 
-                <div className={`pt-2.5 border-t border-dashed space-y-1.5 text-[11px] ${theme.divider} ${theme.textSecondary}`}>
-                  <p className={`font-display font-bold ${theme.textPrimary}`}>
-                    Step 1 · Install &amp; Import
-                  </p>
-                  <ol className="list-decimal list-inside space-y-1 leading-relaxed font-medium">
-                    <li>
-                      Tap <strong>Get HTTP Shortcuts</strong> above to install the free, open-source{' '}
-                      <strong>HTTP Shortcuts</strong> app from Google Play, then open it once.
-                    </li>
-                    <li>
-                      Tap <strong>Download Android Shortcut (.json)</strong> above to save{' '}
-                      <code className="font-mono">tolv-android-shortcut.json</code> to <strong>Downloads</strong> (your
-                      endpoint &amp; <code className="font-mono">X-Shortcut-Token</code> are pre-filled).
-                    </li>
-                    <li>
-                      In HTTP Shortcuts, tap <strong>⋮</strong> (top right) → <strong>Import / Export</strong> →{' '}
-                      <strong>Import from File</strong> and select{' '}
-                      <code className="font-mono">tolv-android-shortcut.json</code>.
-                    </li>
-                    <li>
-                      Tap <strong>Tolv Quick Log</strong> once inside the app to confirm your wallets and categories
-                      load.
-                    </li>
-                  </ol>
+                  <div className={`pt-2.5 border-t border-dashed space-y-2 ${theme.divider}`}>
+                    <p className={`font-display font-bold ${theme.textPrimary}`}>
+                      Step 3 · Import &amp; Verify
+                    </p>
+                    <ol className="list-decimal list-inside space-y-1 leading-relaxed font-medium">
+                      <li>
+                        In HTTP Shortcuts, tap <strong>⋮</strong> (top right) → <strong>Import / Export</strong> →{' '}
+                        <strong>Import from File</strong> and select{' '}
+                        <code className="font-mono">tolv-android-shortcut.json</code>.
+                      </li>
+                      <li>
+                        Tap <strong>Tolv Quick Log</strong> once inside the app (or test below) to confirm your wallets
+                        and categories load.
+                      </li>
+                    </ol>
+                    {renderConnectionTestRow()}
+                  </div>
                 </div>
 
                 <div className={`${theme.well} p-3 rounded-2xl space-y-2 text-[11px] ${theme.textSecondary}`}>
                   <p className={`font-display font-bold ${theme.textPrimary}`}>
-                    Step 2 · Run While Locked or Without Opening Any App
+                    Step 4 · Run While Locked or Without Opening Any App
                   </p>
                   <div className="space-y-1.5 leading-relaxed font-medium">
                     <p>
