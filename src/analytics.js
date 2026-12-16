@@ -1,6 +1,7 @@
 export {
   createDayGroupFormatter,
   formatDayGroupLabel,
+  formatPeriodDateSpan,
   formatTimeOnly,
   resolvePeriodWindow
 } from './analytics/dateWindows.js';

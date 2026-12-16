@@ -132,3 +132,31 @@ export function resolvePreviousPeriodWindow(rangeKey, activeWindow, now) {
   const prevStart = new Date(prevEnd.getFullYear(), prevEnd.getMonth(), prevEnd.getDate() - (daysSpan - 1));
   return { start: startOfDay(prevStart), end: endOfDay(prevEnd) };
 }
+
+/**
+ * Formats a compact human-readable calendar span between two epoch timestamps or Dates.
+ */
+export function formatPeriodDateSpan(startInput, endInput) {
+  if (startInput === null || startInput === undefined || endInput === null || endInput === undefined) {
+    return '';
+  }
+  const start = startInput instanceof Date ? startInput : new Date(startInput);
+  const end = endInput instanceof Date ? endInput : new Date(endInput);
+  if (isNaN(start.getTime()) || isNaN(end.getTime())) return '';
+
+  const sameYear = start.getFullYear() === end.getFullYear();
+  const sameDay =
+    sameYear && start.getMonth() === end.getMonth() && start.getDate() === end.getDate();
+
+  if (sameDay) {
+    return start.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+  }
+
+  const startText = start.toLocaleDateString('en-US', {
+    month: 'short',
+    day: 'numeric',
+    ...(sameYear ? {} : { year: 'numeric' })
+  });
+  const endText = end.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+  return `${startText} – ${endText}`;
+}

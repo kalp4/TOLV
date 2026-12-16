@@ -328,6 +328,8 @@ test('getThemeTokens and buildCssVarsForPalette expose full semantic CSS vars an
   assert.ok(darkVars['--v-income-text'] && lightVars['--v-income-text']);
   assert.ok(darkVars['--v-transfer-text'] && lightVars['--v-transfer-text']);
   assert.ok(darkVars['--v-info-text'] && lightVars['--v-info-text']);
+  assert.ok(darkVars['--v-soft-card-shadow'] && lightVars['--v-soft-card-shadow']);
+  assert.ok(darkVars['--v-soft-numpad-border'] && lightVars['--v-soft-numpad-border']);
 
   const vars = buildCssVarsForPalette(presetTokens.palette);
   assert.equal(vars['--v-canvas'], '#F3EEFF');
@@ -366,13 +368,13 @@ test('cloud theme payload builder and merge logic reconcile cross-device prefere
   const remotePayload = buildCloudThemePayload({
     family: `custom:${customB.id}`,
     mode: 'light',
-    surfaceStyle: 'flat',
+    surfaceStyle: 'soft',
     customThemes: [customB],
     updatedAt: '2026-10-03T08:00:00.000Z'
   });
 
   assert.equal(remotePayload.v, 1);
-  assert.equal(remotePayload.surfaceStyle, 'flat');
+  assert.equal(remotePayload.surfaceStyle, 'soft');
   assert.ok(SURFACE_STYLE_KEY && THEME_UPDATED_AT_KEY);
 
   // Remote is newer -> remote prefs win while merging custom packs from both devices
@@ -380,7 +382,7 @@ test('cloud theme payload builder and merge logic reconcile cross-device prefere
     {
       family: 'default',
       mode: 'dark',
-      surfaceStyle: 'soft',
+      surfaceStyle: 'tactile',
       customThemes: [customA],
       updatedAt: '2026-10-02T08:00:00.000Z'
     },
@@ -391,7 +393,7 @@ test('cloud theme payload builder and merge logic reconcile cross-device prefere
   assert.equal(mergedRemoteWins.needsPush, false);
   assert.equal(mergedRemoteWins.family, `custom:${customB.id}`);
   assert.equal(mergedRemoteWins.mode, 'light');
-  assert.equal(mergedRemoteWins.surfaceStyle, 'flat');
+  assert.equal(mergedRemoteWins.surfaceStyle, 'soft');
   assert.equal(mergedRemoteWins.customThemes.length, 2);
 
   // Local is newer -> local prefs win and needsPush is flagged
@@ -399,7 +401,7 @@ test('cloud theme payload builder and merge logic reconcile cross-device prefere
     {
       family: 'preset:hot-magenta',
       mode: 'system',
-      surfaceStyle: 'soft',
+      surfaceStyle: 'tactile',
       customThemes: [customA],
       updatedAt: '2026-10-05T09:00:00.000Z'
     },
@@ -408,27 +410,30 @@ test('cloud theme payload builder and merge logic reconcile cross-device prefere
 
   assert.equal(mergedLocalWins.family, 'preset:hot-magenta');
   assert.equal(mergedLocalWins.mode, 'system');
-  assert.equal(mergedLocalWins.surfaceStyle, 'soft');
+  assert.equal(mergedLocalWins.surfaceStyle, 'tactile');
   assert.equal(mergedLocalWins.needsPush, true);
   assert.equal(mergedLocalWins.customThemes.length, 2);
 
-  // Legacy 'tactile' value normalizes cleanly to 'soft'
-  assert.equal(normalizeSurfaceStyle('tactile'), 'soft');
-  assert.equal(normalizeSurfaceStyle('flat'), 'flat');
+  // Surface style normalizes strictly between 'tactile' (default) and 'soft'; legacy 'flat' falls back to 'tactile'
+  assert.equal(normalizeSurfaceStyle(undefined), 'tactile');
+  assert.equal(normalizeSurfaceStyle('tactile'), 'tactile');
+  assert.equal(normalizeSurfaceStyle('soft'), 'soft');
+  assert.equal(normalizeSurfaceStyle('flat'), 'tactile');
   assert.equal(
     mergeCloudThemePayload(
-      { family: 'default', mode: 'dark', surfaceStyle: 'soft', customThemes: [], updatedAt: '2026-10-01T00:00:00.000Z' },
-      { ...remotePayload, surfaceStyle: 'tactile' }
+      { family: 'default', mode: 'dark', surfaceStyle: 'tactile', customThemes: [], updatedAt: '2026-10-01T00:00:00.000Z' },
+      { ...remotePayload, surfaceStyle: 'flat' }
     ).surfaceStyle,
-    'soft'
+    'tactile'
   );
+  assert.equal(buildCloudThemePayload().surfaceStyle, 'tactile');
 
   // Missing selected custom theme in remote falls back cleanly to default
   const mergedDangling = mergeCloudThemePayload(
     {
       family: 'default',
       mode: 'dark',
-      surfaceStyle: 'soft',
+      surfaceStyle: 'tactile',
       customThemes: [],
       updatedAt: '2026-10-01T00:00:00.000Z'
     },

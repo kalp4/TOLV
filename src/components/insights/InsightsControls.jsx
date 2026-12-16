@@ -8,6 +8,7 @@ import {
   normalizeCurrencyCode,
   roundForCurrency
 } from '../../currencies';
+import { formatPeriodDateSpan } from '../../analytics';
 import { playQuickChip } from '../../sounds';
 import { CurrencyBadge } from '../AppIcon';
 import { CurrencySearchPanel, SegmentedControl, SelectionChip, StatementDownloadButton } from '../Controls';
@@ -59,6 +60,9 @@ export function InsightsControls({
   theme,
   analyticsRange,
   setAnalyticsRange,
+  dataSpanDays = 0,
+  periodStartAt = null,
+  periodEndAt = null,
   customStartDate,
   setCustomStartDate,
   customEndDate,
@@ -83,6 +87,11 @@ export function InsightsControls({
 
   const effectiveRates = fxRates || DEFAULT_RATES_USD;
   const normalizedHome = normalizeCurrencyCode(homeCurrency, 'INR');
+  const safeDataSpanDays = Math.max(0, Math.round(Number(dataSpanDays) || 0));
+  const allRangeDateText =
+    analyticsRange === 'all' && safeDataSpanDays > 0
+      ? formatPeriodDateSpan(periodStartAt, periodEndAt)
+      : '';
   const [converterFromState, setConverterFrom] = useState(() => {
     const startActive = normalizeCurrencyCode(activeCurrency || normalizedHome, normalizedHome);
     if (startActive !== normalizedHome) return startActive;
@@ -474,6 +483,26 @@ export function InsightsControls({
           </div>
         )}
       </div>
+
+      {analyticsRange === 'all' && (
+        <div
+          className={`px-3.5 py-2 rounded-2xl flex items-center justify-between gap-x-3 gap-y-1 flex-wrap text-[11px] font-display font-semibold animate-tab ${theme.cardSubtle} ${theme.textSecondary}`}
+        >
+          <span className="inline-flex items-center gap-1.5 min-w-0">
+            <Calendar className={`w-3.5 h-3.5 shrink-0 ${theme.textAccent}`} aria-hidden="true" />
+            <span>
+              Selecting from{' '}
+              <strong className={`font-bold tabular-nums ${theme.textPrimary}`}>
+                {safeDataSpanDays.toLocaleString('en-US')} {safeDataSpanDays === 1 ? 'day' : 'days'}
+              </strong>
+              {hasMultipleCurrencies ? ` of ${activeCurrency} data` : ' of data'}
+            </span>
+          </span>
+          <span className={`text-[10.5px] font-sans font-semibold tabular-nums ${theme.textMuted}`}>
+            {allRangeDateText || 'No logged entries yet'}
+          </span>
+        </div>
+      )}
 
       {analyticsRange === 'custom' && (
         <div className={`p-3 rounded-3xl grid grid-cols-1 sm:grid-cols-2 lg:max-w-md gap-2.5 animate-tab ${theme.card}`}>

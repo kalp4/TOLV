@@ -20,6 +20,11 @@ const THEME_OPTIONS = [
   { id: 'dark', label: 'Dark' }
 ];
 
+const SURFACE_STYLE_OPTIONS = [
+  { id: 'tactile', label: 'Tactile' },
+  { id: 'soft', label: 'Soft' }
+];
+
 const SOUND_OPTIONS = [
   {
     id: true,
@@ -64,6 +69,9 @@ export function SettingsTab(props = {}) {
   const themePref = props.themePref ?? wsUi?.themePref;
   const themeMode = props.themeMode ?? wsUi?.themeMode;
   const setThemeMode = props.setThemeMode ?? wsActions?.handleSetThemeMode;
+  const surfaceStyle = props.surfaceStyle ?? wsUi?.surfaceStyle ?? 'tactile';
+  const onChangeSurfaceStyle =
+    props.onChangeSurfaceStyle ?? wsActions?.handleChangeSurfaceStyle ?? null;
   const onOpenThemesTab = props.onOpenThemesTab ?? wsActions?.openThemesTab;
   const homeCurrency = props.homeCurrency ?? wsLedger?.homeCurrency ?? 'INR';
   const onChangeHomeCurrency = props.onChangeHomeCurrency ?? wsActions?.handleChangeHomeCurrency ?? null;
@@ -376,6 +384,26 @@ export function SettingsTab(props = {}) {
             </button>
           </div>
         </div>
+
+        {onChangeSurfaceStyle && (
+          <div className={`pt-2.5 border-t border-dashed flex items-center justify-between gap-2 ${theme.divider}`}>
+            <div className="min-w-0">
+              <p className={`text-xs font-display font-bold ${theme.textPrimary}`}>Surface Style</p>
+              <p className={`text-[11px] font-medium truncate ${theme.textMuted}`}>
+                3D tactile depth or soft minimal elevation
+              </p>
+            </div>
+            <SegmentedControl
+              theme={theme}
+              variant="compact"
+              soundMode="chip"
+              ariaLabel="Surface style"
+              options={SURFACE_STYLE_OPTIONS}
+              value={surfaceStyle === 'soft' ? 'soft' : 'tactile'}
+              onChange={onChangeSurfaceStyle}
+            />
+          </div>
+        )}
 
         <div className={`pt-2.5 border-t border-dashed flex items-center justify-between gap-2 ${theme.divider}`}>
           <div className="min-w-0">

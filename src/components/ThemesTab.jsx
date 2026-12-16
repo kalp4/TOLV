@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
   Check,
@@ -117,14 +117,15 @@ function ThemeVariantTile({
   isSignatureDark = false,
   isSignatureLight = false,
   isSelectedVariant = false,
+  isSoft = false,
   onClick
 }) {
   const resolved = useMemo(
     () => synthesizeFullPalette(palette, { isSignatureDark, isSignatureLight }),
     [palette, isSignatureDark, isSignatureLight]
   );
-  const previewBorder = resolved.isDark ? resolved.border : 'rgba(20, 21, 24, 0.12)';
-  const previewElevatedBorder = resolved.isDark ? resolved.borderStrong : 'rgba(20, 21, 24, 0.16)';
+  const previewBorder = resolved.isDark ? resolved.border : 'rgba(20, 21, 24, 0.14)';
+  const previewElevatedBorder = resolved.isDark ? resolved.borderStrong : 'rgba(20, 21, 24, 0.18)';
 
   return (
     <button
@@ -132,12 +133,12 @@ function ThemeVariantTile({
       onClick={onClick}
       aria-label={`Apply ${modeLabel} variant`}
       aria-pressed={isSelectedVariant}
-      className={`text-left rounded-2xl p-2 space-y-1.5 border transition-transform cursor-pointer tactile-press relative overflow-hidden ${
+      className={`text-left rounded-2xl p-2 space-y-1.5 ${isSoft ? 'border' : 'border-2'} transition-transform cursor-pointer tactile-press relative overflow-hidden ${
         isSelectedVariant ? 'ring-2 ring-offset-1 scale-[1.01]' : 'opacity-92 hover:opacity-100'
       }`}
       style={{
         backgroundColor: resolved.canvas,
-        borderColor: isSelectedVariant ? resolved.focus : previewElevatedBorder,
+        borderColor: isSelectedVariant ? resolved.focus : isSoft ? previewElevatedBorder : resolved.outline,
         color: resolved.textPrimary,
         '--tw-ring-color': resolved.focus,
         '--tw-ring-offset-color': resolved.canvas
@@ -153,7 +154,7 @@ function ThemeVariantTile({
         </span>
         <span
           className="w-2 h-2 rounded-full border shrink-0"
-          style={{ backgroundColor: resolved.accent, borderColor: previewBorder }}
+          style={{ backgroundColor: resolved.accent, borderColor: isSoft ? previewBorder : resolved.outline }}
         />
       </div>
 
@@ -161,10 +162,12 @@ function ThemeVariantTile({
         className="rounded-xl p-1.5 border space-y-1.5"
         style={{
           backgroundColor: resolved.surface,
-          borderColor: previewBorder,
-          boxShadow: resolved.isDark
-            ? '0 2px 8px -2px rgba(0, 0, 0, 0.36)'
-            : '0 2px 8px -2px rgba(20, 21, 24, 0.07)'
+          borderColor: isSoft ? previewBorder : isSignatureLight ? resolved.outline : resolved.borderStrong,
+          boxShadow: isSoft
+            ? resolved.isDark
+              ? '0 2px 8px -2px rgba(0, 0, 0, 0.36)'
+              : '0 2px 8px -2px rgba(20, 21, 24, 0.07)'
+            : `0 2px 0 ${resolved.outline}`
         }}
       >
         <div className="flex items-center justify-between gap-1">
@@ -181,10 +184,11 @@ function ThemeVariantTile({
             <span className="w-2 h-2 rounded-full" style={{ backgroundColor: resolved.expense }} />
           </div>
           <span
-            className="px-1.5 py-0.5 rounded-full text-[8.5px] font-display font-bold leading-none"
+            className={`px-1.5 py-0.5 rounded-full text-[8.5px] font-display ${isSoft ? 'font-bold' : 'font-extrabold border'} leading-none`}
             style={{
               backgroundColor: resolved.activeSurface,
-              color: resolved.activeInk
+              color: resolved.activeInk,
+              ...(isSoft ? {} : { borderColor: resolved.outline })
             }}
           >
             Save
@@ -195,20 +199,20 @@ function ThemeVariantTile({
   );
 }
 
-function ThemeFullPreview({ palette, currencySymbol = '₹', isSignatureLight = false, isSignatureDark = false }) {
+function ThemeFullPreview({ palette, currencySymbol = '₹', isSignatureLight = false, isSignatureDark = false, isSoft = false }) {
   const resolved = useMemo(
     () => synthesizeFullPalette(palette, { isSignatureLight, isSignatureDark }),
     [palette, isSignatureLight, isSignatureDark]
   );
-  const previewBorder = resolved.isDark ? resolved.border : 'rgba(20, 21, 24, 0.12)';
-  const previewElevatedBorder = resolved.isDark ? resolved.borderStrong : 'rgba(20, 21, 24, 0.16)';
+  const previewBorder = resolved.isDark ? resolved.border : 'rgba(20, 21, 24, 0.14)';
+  const previewElevatedBorder = resolved.isDark ? resolved.borderStrong : 'rgba(20, 21, 24, 0.18)';
 
   return (
     <div
-      className="rounded-2xl p-3.5 space-y-2.5 border transition-colors"
+      className={`rounded-2xl p-3.5 space-y-2.5 ${isSoft ? 'border' : 'border-2'} transition-colors`}
       style={{
         backgroundColor: resolved.canvas,
-        borderColor: previewElevatedBorder,
+        borderColor: isSoft ? previewElevatedBorder : resolved.outline,
         color: resolved.textPrimary
       }}
     >
@@ -216,17 +220,18 @@ function ThemeFullPreview({ palette, currencySymbol = '₹', isSignatureLight = 
         <div className="flex items-center gap-1.5 min-w-0">
           <span
             className="w-2.5 h-2.5 rounded-full border shrink-0"
-            style={{ backgroundColor: resolved.accent, borderColor: previewBorder }}
+            style={{ backgroundColor: resolved.accent, borderColor: isSoft ? previewBorder : resolved.outline }}
           />
           <span className="text-xs font-display font-bold truncate" style={{ color: resolved.textPrimary }}>
             {currencySymbol}24,850
           </span>
         </div>
         <span
-          className="px-1.5 py-0.5 rounded-full text-[9.5px] font-display font-bold"
+          className={`px-1.5 py-0.5 rounded-full text-[9.5px] font-display font-bold ${isSoft ? '' : 'border'}`}
           style={{
             backgroundColor: resolved.income,
-            color: pickBestContrastInk(resolved.income, resolved.outline, '#FFFFFF')
+            color: pickBestContrastInk(resolved.income, resolved.outline, '#FFFFFF'),
+            ...(isSoft ? {} : { borderColor: resolved.outline })
           }}
         >
           +12%
@@ -234,13 +239,15 @@ function ThemeFullPreview({ palette, currencySymbol = '₹', isSignatureLight = 
       </div>
 
       <div
-        className="rounded-xl p-2.5 border space-y-2"
+        className={`rounded-xl p-2.5 ${isSoft ? 'border' : 'border-2'} space-y-2`}
         style={{
           backgroundColor: resolved.surface,
-          borderColor: previewBorder,
-          boxShadow: resolved.isDark
-            ? '0 4px 12px -4px rgba(0, 0, 0, 0.42)'
-            : '0 4px 12px -4px rgba(20, 21, 24, 0.08)'
+          borderColor: isSoft ? previewBorder : isSignatureLight ? resolved.outline : resolved.borderStrong,
+          boxShadow: isSoft
+            ? resolved.isDark
+              ? '0 4px 12px -4px rgba(0, 0, 0, 0.42)'
+              : '0 4px 12px -4px rgba(20, 21, 24, 0.08)'
+            : `0 3px 0 ${resolved.outline}`
         }}
       >
         <div className="flex items-center justify-between gap-1.5">
@@ -262,7 +269,7 @@ function ThemeFullPreview({ palette, currencySymbol = '₹', isSignatureLight = 
               className="w-5 h-5 rounded-md text-[10px] font-display font-bold flex items-center justify-center border"
               style={{
                 backgroundColor: resolved.elevated,
-                borderColor: previewBorder,
+                borderColor: isSoft ? previewBorder : resolved.outline,
                 color: resolved.textPrimary
               }}
             >
@@ -272,7 +279,7 @@ function ThemeFullPreview({ palette, currencySymbol = '₹', isSignatureLight = 
               className="w-5 h-5 rounded-md text-[10px] font-display font-bold flex items-center justify-center border"
               style={{
                 backgroundColor: resolved.elevated,
-                borderColor: previewBorder,
+                borderColor: isSoft ? previewBorder : resolved.outline,
                 color: resolved.expenseText
               }}
             >
@@ -280,10 +287,11 @@ function ThemeFullPreview({ palette, currencySymbol = '₹', isSignatureLight = 
             </span>
           </div>
           <span
-            className="px-2.5 py-0.5 rounded-full text-[10px] font-display font-bold"
+            className={`px-2.5 py-0.5 rounded-full text-[10px] font-display ${isSoft ? 'font-bold' : 'font-extrabold border'}`}
             style={{
               backgroundColor: resolved.activeSurface,
-              color: resolved.activeInk
+              color: resolved.activeInk,
+              ...(isSoft ? {} : { borderColor: resolved.outline })
             }}
           >
             Save Expense
@@ -297,7 +305,7 @@ function ThemeFullPreview({ palette, currencySymbol = '₹', isSignatureLight = 
             <span
               key={i}
               className="w-3 h-3 rounded-full border"
-              style={{ backgroundColor: hex, borderColor: previewBorder }}
+              style={{ backgroundColor: hex, borderColor: isSoft ? previewBorder : resolved.outline }}
             />
           ))}
         </div>
@@ -305,7 +313,7 @@ function ThemeFullPreview({ palette, currencySymbol = '₹', isSignatureLight = 
           className="px-2.5 py-1 rounded-full border flex items-center gap-1.5"
           style={{
             backgroundColor: resolved.dockBg,
-            borderColor: previewElevatedBorder
+            borderColor: isSoft ? previewElevatedBorder : resolved.outline
           }}
         >
           <span className="w-2.5 h-2 rounded-full" style={{ backgroundColor: resolved.activeSurface }} />
@@ -394,8 +402,8 @@ function ColorSlotInput({ theme, label, hint, value, autoValue, isOptional = fal
 }
 
 const SURFACE_DEPTH_OPTIONS = [
-  { id: 'soft', label: 'Soft' },
-  { id: 'flat', label: 'Flat' }
+  { id: 'tactile', label: 'Tactile' },
+  { id: 'soft', label: 'Soft' }
 ];
 
 export function ThemesTab(props = {}) {
@@ -409,7 +417,7 @@ export function ThemesTab(props = {}) {
   const themePref = props.themePref ?? wsState.themePref;
   const themeMode = props.themeMode ?? wsState.themeMode;
   const setThemeMode = props.setThemeMode ?? wsActions.handleSetThemeMode;
-  const surfaceStyle = props.surfaceStyle ?? wsState?.surfaceStyle ?? 'soft';
+  const surfaceStyle = props.surfaceStyle ?? wsState?.surfaceStyle ?? 'tactile';
   const onChangeSurfaceStyle =
     props.onChangeSurfaceStyle ?? wsActions?.handleChangeSurfaceStyle ?? null;
   const themeSyncStatus = props.themeSyncStatus ?? wsState?.themeSyncStatus ?? 'local';
@@ -426,6 +434,7 @@ export function ThemesTab(props = {}) {
   const copyToClipboard = props.copyToClipboard ?? wsActions.copyToClipboard;
   const [studioView, setStudioView] = useState('gallery');
   const [galleryFilter, setGalleryFilter] = useState('all');
+  const studioScrollRef = useRef(null);
 
   const resolvedMode = themeMode === 'system' ? (systemPrefersDark ? 'dark' : 'light') : themeMode;
 
@@ -554,6 +563,7 @@ export function ThemesTab(props = {}) {
     setLivePreview(true);
     setShowImportBox(false);
     setStudioView('builder');
+    if (studioScrollRef.current) studioScrollRef.current.scrollTop = 0;
   };
 
   const handleStudioViewChange = (nextView) => {
@@ -562,6 +572,7 @@ export function ThemesTab(props = {}) {
       setShowImportBox(false);
     }
     setStudioView(nextView);
+    if (studioScrollRef.current) studioScrollRef.current.scrollTop = 0;
   };
 
   const updateActivePaletteField = (key, value) => {
@@ -662,9 +673,12 @@ export function ThemesTab(props = {}) {
   const showCustomSection = galleryFilter === 'all' || galleryFilter === 'custom';
 
   return (
-    <div className={`flex-1 min-h-0 -mx-4 px-4 pt-1 -mt-1 flex flex-col gap-2.5 overflow-hidden ${tabTransitionClass}`}>
+    <div
+      ref={studioScrollRef}
+      className={`flex-1 min-h-0 custom-scroll -mx-4 px-4 pt-1 -mt-1 lg:-mx-5 lg:px-5 space-y-3 pb-[calc(96px+var(--v-dock-bottom,10px))] lg:pb-6 ${tabTransitionClass}`}
+    >
       {/* Top Studio Bar */}
-      <div className="space-y-2 shrink-0">
+      <div className="space-y-2">
         <div className="flex flex-col gap-2 lg:flex-row lg:items-center lg:justify-between">
           <div className="flex items-center justify-between gap-2 min-w-0">
             <div className="flex items-center gap-2 min-w-0">
@@ -781,34 +795,31 @@ export function ThemesTab(props = {}) {
             </div>
           </div>
         </div>
-
-        {onChangeSurfaceStyle && (
-          <div className={`px-3 py-2 rounded-2xl flex items-center justify-between gap-2 ${theme.cardSubtle}`}>
-            <div className="min-w-0">
-              <p className={`text-xs font-display font-bold ${theme.textPrimary}`}>Surface Style</p>
-              <p className={`text-[10.5px] font-medium truncate ${theme.textMuted}`}>
-                Soft 1px borders &amp; gentle elevation, or flat minimal surfaces
-              </p>
-            </div>
-            <SegmentedControl
-              theme={theme}
-              variant="compact"
-              soundMode="chip"
-              ariaLabel="Button style"
-              options={SURFACE_DEPTH_OPTIONS}
-              value={surfaceStyle}
-              onChange={onChangeSurfaceStyle}
-            />
-          </div>
-        )}
       </div>
 
       {/* GALLERY VIEW */}
       {studioView === 'gallery' && (
-        <div
-          key="themes-gallery"
-          className="flex-1 min-h-0 custom-scroll -mx-3 px-3 pt-1 -mt-1 space-y-3.5 pb-[calc(96px+var(--v-dock-bottom,10px))] lg:pb-6 animate-tab"
-        >
+        <div key="themes-gallery" className="space-y-3.5 animate-tab">
+          {onChangeSurfaceStyle && (
+            <div className={`px-3 py-2 rounded-2xl flex items-center justify-between gap-2 ${theme.cardSubtle}`}>
+              <div className="min-w-0">
+                <p className={`text-xs font-display font-bold ${theme.textPrimary}`}>Surface Style</p>
+                <p className={`text-[10.5px] font-medium truncate ${theme.textMuted}`}>
+                  3D tactile depth or soft minimal elevation
+                </p>
+              </div>
+              <SegmentedControl
+                theme={theme}
+                variant="compact"
+                soundMode="chip"
+                ariaLabel="Surface style"
+                options={SURFACE_DEPTH_OPTIONS}
+                value={surfaceStyle === 'soft' ? 'soft' : 'tactile'}
+                onChange={onChangeSurfaceStyle}
+              />
+            </div>
+          )}
+
           {/* Quick Filter & Dual-Mode Info Strip */}
           <div className="flex items-center justify-between gap-2 flex-wrap">
             <div className="flex items-center gap-1.5 overflow-x-auto touch-pan-x overscroll-x-contain no-scrollbar -mx-3 px-3 -mt-2 pt-2 -mb-3 pb-4">
@@ -906,6 +917,7 @@ export function ThemesTab(props = {}) {
                             modeIcon={<Moon className="w-3 h-3 shrink-0" aria-hidden="true" />}
                             currencySymbol={homeCurrencySymbol}
                             isSelectedVariant={isFamilyActive && resolvedMode === 'dark'}
+                            isSoft={surfaceStyle === 'soft'}
                             onClick={() => {
                               playQuickChip();
                               onSelectTheme(familyId, 'dark');
@@ -917,6 +929,7 @@ export function ThemesTab(props = {}) {
                             modeIcon={<Sun className="w-3 h-3 shrink-0" aria-hidden="true" />}
                             currencySymbol={homeCurrencySymbol}
                             isSelectedVariant={isFamilyActive && resolvedMode === 'light'}
+                            isSoft={surfaceStyle === 'soft'}
                             onClick={() => {
                               playQuickChip();
                               onSelectTheme(familyId, 'light');
@@ -1032,6 +1045,7 @@ export function ThemesTab(props = {}) {
                             currencySymbol={homeCurrencySymbol}
                             isSignatureDark={isSignature}
                             isSelectedVariant={isFamilyActive && resolvedMode === 'dark'}
+                            isSoft={surfaceStyle === 'soft'}
                             onClick={() => {
                               playQuickChip();
                               onSelectTheme(preset.family, 'dark');
@@ -1044,6 +1058,7 @@ export function ThemesTab(props = {}) {
                             currencySymbol={homeCurrencySymbol}
                             isSignatureLight={isSignature}
                             isSelectedVariant={isFamilyActive && resolvedMode === 'light'}
+                            isSoft={surfaceStyle === 'soft'}
                             onClick={() => {
                               playQuickChip();
                               onSelectTheme(preset.family, 'light');
@@ -1113,13 +1128,10 @@ export function ThemesTab(props = {}) {
 
       {/* CUSTOM STUDIO VIEW */}
       {studioView === 'builder' && (
-        <div
-          key="themes-builder"
-          className="flex-1 min-h-0 custom-scroll pb-[calc(96px+var(--v-dock-bottom,10px))] lg:pb-6 animate-tab"
-        >
+        <div key="themes-builder" className="animate-tab">
           <div className="grid grid-cols-1 gap-3 lg:grid-cols-12 lg:gap-5 lg:items-start">
             {/* Left Column: Dual-Mode Preview & Contrast Health */}
-            <div className="space-y-3 lg:col-span-5 lg:sticky lg:top-0 lg:max-h-[calc(100dvh-100px)] lg:overflow-y-auto custom-scroll lg:pr-0.5">
+            <div className="space-y-3 lg:col-span-5 [@media(min-width:1024px)_and_(min-height:820px)]:sticky [@media(min-width:1024px)_and_(min-height:820px)]:top-2">
               <div className={`p-4 rounded-3xl space-y-3 ${theme.card}`}>
                 <div className="flex items-center justify-between gap-2">
                   <div>
@@ -1151,7 +1163,11 @@ export function ThemesTab(props = {}) {
                   onChange={(nextVariant) => setDraft((prev) => ({ ...prev, activeVariant: nextVariant }))}
                 />
 
-                <ThemeFullPreview palette={activeDraftPalette} currencySymbol={homeCurrencySymbol} />
+                <ThemeFullPreview
+                  palette={activeDraftPalette}
+                  currencySymbol={homeCurrencySymbol}
+                  isSoft={surfaceStyle === 'soft'}
+                />
 
                 {/* Both Variants Quick Strip + Opposite Auto-Sync */}
                 <div className="grid grid-cols-2 gap-2 pt-0.5">
@@ -1161,6 +1177,7 @@ export function ThemesTab(props = {}) {
                     modeIcon={<Moon className="w-3 h-3 shrink-0" aria-hidden="true" />}
                     currencySymbol={homeCurrencySymbol}
                     isSelectedVariant={draft.activeVariant === 'dark'}
+                    isSoft={surfaceStyle === 'soft'}
                     onClick={() => {
                       playQuickChip();
                       setDraft((prev) => ({ ...prev, activeVariant: 'dark' }));
@@ -1172,6 +1189,7 @@ export function ThemesTab(props = {}) {
                     modeIcon={<Sun className="w-3 h-3 shrink-0" aria-hidden="true" />}
                     currencySymbol={homeCurrencySymbol}
                     isSelectedVariant={draft.activeVariant === 'light'}
+                    isSoft={surfaceStyle === 'soft'}
                     onClick={() => {
                       playQuickChip();
                       setDraft((prev) => ({ ...prev, activeVariant: 'light' }));

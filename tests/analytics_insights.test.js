@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { computeAnalytics } from '../src/analytics.js';
+import { computeAnalytics, formatPeriodDateSpan } from '../src/analytics.js';
 
 function isoDaysAgo(daysAgo, hour = 12) {
   const d = new Date();
@@ -228,4 +228,110 @@ test('computeAnalytics preserves 3-decimal KWD precision across secondary metric
   assert.equal(trendSum, 3.995);
   assert.equal(res.paceSeries.at(-1).currentCum, 3.995);
   assert.equal(res.sourceBreakdown.app.amount, 3.995);
+});
+
+test('computeAnalytics reports accurate All Time dataSpanDays and period bounds per currency and when empty', () => {
+  const fixedNow = new Date(2026, 11, 16, 15, 30, 0, 0); // Dec 16, 2026
+  const isoLocal = (year, monthIndex, day, hour = 12) => new Date(year, monthIndex, day, hour, 0, 0, 0).toISOString();
+
+  const wallets = [
+    { id: 'w-inr', name: 'Bank', currency: 'INR', balance: 10000 },
+    { id: 'w-usd', name: 'USD Card', currency: 'USD', balance: 300 }
+  ];
+  const categories = [{ id: 'c-food', name: 'Food', type: 'expense', icon: '🍔' }];
+  const resolveTxCategory = (tx) => ({
+    category: categories.find((c) => c.id === tx.category_id) || null,
+    cleanNote: tx.note || ''
+  });
+
+  // 1. Empty All Time reports dataSpanDays = 0 while preserving effectiveDays = 1 for safe math
+  const emptyAll = computeAnalytics({
+    transactions: [],
+    categories,
+    wallets,
+    analyticsRange: 'all',
+    currencyFilter: 'INR',
+    homeCurrency: 'INR',
+    now: fixedNow,
+    resolveTxCategory
+  });
+  assert.equal(emptyAll.windowLabel, 'All Time');
+  assert.equal(emptyAll.dataSpanDays, 0);
+  assert.equal(emptyAll.effectiveDays, 1);
+  assert.equal(emptyAll.periodStartAt, null);
+  assert.equal(emptyAll.periodEndAt, null);
+  assert.equal(formatPeriodDateSpan(emptyAll.periodStartAt, emptyAll.periodEndAt), '');
+
+  // 2. Single entry today reports dataSpanDays = 1 and single-day label
+  const todayOnly = computeAnalytics({
+    transactions: [
+      { id: 't-today', type: 'expense', wallet_id: 'w-inr', category_id: 'c-food', amount: 250, created_at: isoLocal(2026, 11, 16, 10) }
+    ],
+    categories,
+    wallets,
+    analyticsRange: 'all',
+    currencyFilter: 'INR',
+    homeCurrency: 'INR',
+    now: fixedNow,
+    resolveTxCategory
+  });
+  assert.equal(todayOnly.dataSpanDays, 1);
+  assert.equal(todayOnly.effectiveDays, 1);
+  assert.equal(formatPeriodDateSpan(todayOnly.periodStartAt, todayOnly.periodEndAt), 'Dec 16, 2026');
+
+  // 3. Multi-day and multi-currency history reports per-currency span up to today
+  const mixedTxs = [
+    // Earliest INR is Dec 2 -> Dec 16 inclusive = 15 days
+    { id: 'i1', type: 'expense', wallet_id: 'w-inr', category_id: 'c-food', amount: 500, created_at: isoLocal(2026, 11, 2, 9) },
+    { id: 'i2', type: 'expense', wallet_id: 'w-inr', category_id: 'c-food', amount: 300, created_at: isoLocal(2026, 11, 10, 14) },
+    // Earliest USD is Dec 13 -> Dec 16 inclusive = 4 days
+    { id: 'u1', type: 'expense', wallet_id: 'w-usd', category_id: 'c-food', amount: 12, created_at: isoLocal(2026, 11, 13, 11) }
+  ];
+
+  const inrAll = computeAnalytics({
+    transactions: mixedTxs,
+    categories,
+    wallets,
+    analyticsRange: 'all',
+    currencyFilter: 'INR',
+    homeCurrency: 'INR',
+    now: fixedNow,
+    resolveTxCategory
+  });
+  assert.equal(inrAll.dataSpanDays, 15);
+  assert.equal(inrAll.effectiveDays, 15);
+  assert.equal(formatPeriodDateSpan(inrAll.periodStartAt, inrAll.periodEndAt), 'Dec 2 – Dec 16, 2026');
+
+  const usdAll = computeAnalytics({
+    transactions: mixedTxs,
+    categories,
+    wallets,
+    analyticsRange: 'all',
+    currencyFilter: 'USD',
+    homeCurrency: 'INR',
+    now: fixedNow,
+    resolveTxCategory
+  });
+  assert.equal(usdAll.dataSpanDays, 4);
+  assert.equal(usdAll.effectiveDays, 4);
+  assert.equal(formatPeriodDateSpan(usdAll.periodStartAt, usdAll.periodEndAt), 'Dec 13 – Dec 16, 2026');
+
+  // 4. Cross-year date span keeps year on both ends
+  const crossYearRes = computeAnalytics({
+    transactions: [
+      { id: 'cy1', type: 'income', wallet_id: 'w-inr', amount: 1000, created_at: isoLocal(2025, 10, 5, 12) }
+    ],
+    categories,
+    wallets,
+    analyticsRange: 'all',
+    currencyFilter: 'INR',
+    homeCurrency: 'INR',
+    now: fixedNow,
+    resolveTxCategory
+  });
+  assert.equal(
+    formatPeriodDateSpan(crossYearRes.periodStartAt, crossYearRes.periodEndAt),
+    'Nov 5, 2025 – Dec 16, 2026'
+  );
+  assert.ok(crossYearRes.dataSpanDays > 365);
 });

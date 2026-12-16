@@ -143,7 +143,11 @@ export function OverviewCards({
           <div className={`p-4 rounded-3xl space-y-3 md:flex md:flex-col md:justify-between xl:col-span-5 ${theme.heroCard}`}>
             <div className="flex items-center justify-between gap-2 flex-wrap">
               <span className={`px-2.5 py-0.5 rounded-full text-[10.5px] font-display font-bold uppercase tracking-wider ${subtleWellClass} ${theme.textSecondary}`}>
-                {analyticsData.windowLabel}
+                {analyticsRange === 'all' && typeof analyticsData.dataSpanDays === 'number'
+                  ? `${analyticsData.windowLabel} · ${analyticsData.dataSpanDays.toLocaleString('en-US')} ${
+                      analyticsData.dataSpanDays === 1 ? 'Day' : 'Days'
+                    }`
+                  : analyticsData.windowLabel}
               </span>
               <div className="flex items-center gap-1.5 flex-wrap">
                 {analyticsData.currentMonthSafeDaily !== null && (

@@ -2,7 +2,7 @@ export const THEME_KEY = 'tapx_theme_pref';
 export const THEME_MODE_KEY = 'tapx_theme_mode';
 export const CUSTOM_THEMES_KEY = 'tapx_custom_themes_v1';
 export const THEME_PAINT_CACHE_KEY = 'tapx_theme_paint_v1';
-export const SURFACE_STYLE_KEY = 'tapx_surface_style_v1';
+export const SURFACE_STYLE_KEY = 'tapx_surface_style_v2';
 export const THEME_UPDATED_AT_KEY = 'tapx_theme_updated_at_v1';
 export const THEME_OWNER_KEY = 'tapx_theme_owner_v1';
 
@@ -1119,13 +1119,13 @@ function compactPaletteForCloud(palette) {
 }
 
 export function normalizeSurfaceStyle(value) {
-  return value === 'flat' ? 'flat' : 'soft';
+  return value === 'soft' ? 'soft' : 'tactile';
 }
 
 export function buildCloudThemePayload({
   family = 'default',
   mode = 'dark',
-  surfaceStyle = 'soft',
+  surfaceStyle = 'tactile',
   customThemes = [],
   updatedAt = new Date().toISOString()
 } = {}) {
@@ -1486,61 +1486,107 @@ export function buildCssVarsForPalette(palette) {
   const onTransfer = pickBestContrastInk(p.transfer, p.outline, '#FFFFFF');
   const onInfo = pickBestContrastInk(p.info, p.outline, '#FFFFFF');
 
+  // Tactile (default) surface & elevation tokens
   const sheen = isDark
-    ? 'linear-gradient(180deg, rgba(255, 255, 255, 0.03) 0%, rgba(255, 255, 255, 0) 42%)'
-    : 'none';
+    ? 'linear-gradient(180deg, rgba(255, 255, 255, 0.055) 0%, rgba(255, 255, 255, 0) 48%)'
+    : 'linear-gradient(180deg, rgba(255, 255, 255, 0.9) 0%, rgba(255, 255, 255, 0) 55%)';
 
   const cardShadow = isDark
-    ? 'inset 0 1px 0 rgba(255, 255, 255, 0.04), 0 4px 16px -4px rgba(0, 0, 0, 0.36)'
-    : `0 1px 2px rgba(${outlineRgb}, 0.04), 0 6px 18px -6px rgba(${outlineRgb}, 0.06)`;
+    ? `inset 0 1px 0 rgba(255, 255, 255, 0.05), 0 2px 0 rgba(${outlineRgb}, 0.88), 0 6px 16px -6px rgba(0, 0, 0, 0.34)`
+    : `inset 0 1px 0 rgba(255, 255, 255, 0.92), 0 2px 0 rgba(${outlineRgb}, 0.12), 0 4px 12px -4px rgba(${outlineRgb}, 0.06)`;
 
   const elevatedShadow = isDark
-    ? 'inset 0 1px 0 rgba(255, 255, 255, 0.05), 0 8px 24px -6px rgba(0, 0, 0, 0.44)'
-    : `0 2px 6px -1px rgba(${outlineRgb}, 0.06), 0 10px 24px -8px rgba(${outlineRgb}, 0.09)`;
+    ? `inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 3px 0 rgba(${outlineRgb}, 0.88), 0 10px 22px -6px rgba(0, 0, 0, 0.38)`
+    : `0 3px 0 rgba(${outlineRgb}, 0.16), 0 8px 20px -6px rgba(${outlineRgb}, 0.08)`;
 
   const elevatedShadowActive = isDark
-    ? '0 2px 6px -2px rgba(0, 0, 0, 0.34)'
-    : `0 1px 3px rgba(${outlineRgb}, 0.07)`;
+    ? `0 1px 0 rgba(${outlineRgb}, 0.88)`
+    : `0 1px 0 rgba(${outlineRgb}, 0.16)`;
 
   const heroShadow = isDark
-    ? 'inset 0 1px 0 rgba(255, 255, 255, 0.05), 0 12px 32px -10px rgba(0, 0, 0, 0.48)'
-    : `0 2px 8px -2px rgba(${outlineRgb}, 0.05), 0 14px 32px -12px rgba(${outlineRgb}, 0.10)`;
+    ? `inset 0 1px 0 rgba(255, 255, 255, 0.07), 0 4px 0 rgba(${outlineRgb}, 0.90), 0 14px 32px -12px rgba(0, 0, 0, 0.44)`
+    : `inset 0 1.5px 0 rgba(255, 255, 255, 0.96), 0 4px 0 ${p.outline}, 0 14px 32px -10px rgba(${outlineRgb}, 0.12)`;
 
   const pillIdleShadow = isDark
-    ? 'inset 0 1px 0 rgba(255, 255, 255, 0.04), 0 1px 2px rgba(0, 0, 0, 0.24)'
-    : `0 1px 2px rgba(${outlineRgb}, 0.04)`;
+    ? `inset 0 1px 0 rgba(255, 255, 255, 0.05), 0 2px 0 rgba(${outlineRgb}, 0.84)`
+    : `inset 0 1px 0 rgba(255, 255, 255, 0.95), 0 2px 0 rgba(${outlineRgb}, 0.12)`;
 
-  const darkHighlightAlpha = p.activeInk === '#FFFFFF' ? 0.14 : 0.25;
+  const darkHighlightAlpha = p.activeInk === '#FFFFFF' ? 0.16 : 0.34;
 
   const pillActiveShadow = isDark
-    ? `inset 0 1px 0 rgba(255, 255, 255, ${darkHighlightAlpha}), 0 4px 12px -3px rgba(0, 0, 0, 0.40)`
-    : `0 2px 8px -2px rgba(${outlineRgb}, 0.18)`;
+    ? `inset 0 1.5px 0 rgba(255, 255, 255, ${darkHighlightAlpha}), 0 3px 0 rgba(${outlineRgb}, 0.90), 0 6px 14px -4px rgba(0, 0, 0, 0.40)`
+    : `inset 0 1.5px 0 rgba(255, 255, 255, 0.28), 0 3px 0 rgba(${outlineRgb}, 0.28), 0 4px 11px -3px rgba(${outlineRgb}, 0.16)`;
 
   const pillActiveShadowPressed = isDark
-    ? '0 1px 4px rgba(0, 0, 0, 0.28)'
-    : `0 1px 3px rgba(${outlineRgb}, 0.12)`;
+    ? `0 1px 0 rgba(${outlineRgb}, 0.90)`
+    : `0 1px 0 rgba(${outlineRgb}, 0.28)`;
 
   const numpadShadow = isDark
-    ? 'inset 0 1px 0 rgba(255, 255, 255, 0.045), 0 2px 6px -1px rgba(0, 0, 0, 0.34)'
-    : `0 1px 2px rgba(${outlineRgb}, 0.05), 0 2px 6px -2px rgba(${outlineRgb}, 0.05)`;
+    ? `inset 0 1px 0 rgba(255, 255, 255, 0.07), 0 3px 0 rgba(${outlineRgb}, 0.92)`
+    : `inset 0 1.5px 0 rgba(255, 255, 255, 0.95), 0 3px 0 ${p.outline}`;
 
   const primaryBtnShadow = isDark
-    ? `inset 0 1px 0 rgba(255, 255, 255, ${darkHighlightAlpha}), 0 8px 20px -6px rgba(0, 0, 0, 0.46)`
-    : `0 4px 14px -4px rgba(${outlineRgb}, 0.22)`;
+    ? `inset 0 1.5px 0 rgba(255, 255, 255, ${darkHighlightAlpha}), 0 4px 0 rgba(${outlineRgb}, 0.92), 0 8px 18px -6px rgba(0, 0, 0, 0.48)`
+    : `inset 0 1.5px 0 rgba(255, 255, 255, 0.28), 0 4px 0 ${p.outline}, 0 6px 14px -4px rgba(${outlineRgb}, 0.24)`;
 
   const primaryBtnShadowActive = isDark
-    ? '0 2px 8px -2px rgba(0, 0, 0, 0.34)'
-    : `0 1px 4px rgba(${outlineRgb}, 0.16)`;
+    ? `0 2px 0 rgba(${outlineRgb}, 0.92)`
+    : `0 2px 0 ${p.outline}`;
 
   const dockShadow = isDark
-    ? 'inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 16px 36px -6px rgba(0, 0, 0, 0.54)'
-    : `0 8px 28px -4px rgba(${outlineRgb}, 0.11), 0 2px 8px -2px rgba(${outlineRgb}, 0.05)`;
+    ? `inset 0 1.5px 0 rgba(255, 255, 255, 0.08), 0 4px 0 rgba(${outlineRgb}, 0.88), 0 16px 34px rgba(0, 0, 0, 0.48)`
+    : `inset 0 1.5px 0 rgba(255, 255, 255, 0.95), 0 4px 0 ${p.outline}, 0 14px 32px rgba(${outlineRgb}, 0.16)`;
 
   const lensShadow = isDark
-    ? '0 2px 10px -2px rgba(0, 0, 0, 0.36)'
-    : `0 2px 8px -2px rgba(${outlineRgb}, 0.20)`;
+    ? `inset 0 1.5px 0 rgba(255, 255, 255, ${darkHighlightAlpha}), 0 2px 0 rgba(${outlineRgb}, 0.88), 0 4px 12px -4px rgba(0, 0, 0, 0.36)`
+    : `inset 0 1.5px 0 rgba(255, 255, 255, 0.24), 0 2px 0 rgba(${outlineRgb}, 0.32)`;
 
   const sheetShadow = isDark
+    ? `0 8px 0 rgba(${outlineRgb}, 0.88), 0 24px 56px -12px rgba(0, 0, 0, 0.56)`
+    : `0 8px 0 rgba(${outlineRgb}, 0.20), 0 24px 60px -12px rgba(${outlineRgb}, 0.20)`;
+
+  // Soft surface style tokens (subtle 1px borders + soft ambient shadows)
+  const softSheen = isDark
+    ? 'linear-gradient(180deg, rgba(255, 255, 255, 0.03) 0%, rgba(255, 255, 255, 0) 42%)'
+    : 'none';
+  const softCardShadow = isDark
+    ? 'inset 0 1px 0 rgba(255, 255, 255, 0.04), 0 4px 16px -4px rgba(0, 0, 0, 0.36)'
+    : `0 1px 2px rgba(${outlineRgb}, 0.04), 0 6px 18px -6px rgba(${outlineRgb}, 0.06)`;
+  const softElevatedShadow = isDark
+    ? 'inset 0 1px 0 rgba(255, 255, 255, 0.05), 0 8px 24px -6px rgba(0, 0, 0, 0.44)'
+    : `0 2px 6px -1px rgba(${outlineRgb}, 0.06), 0 10px 24px -8px rgba(${outlineRgb}, 0.09)`;
+  const softElevatedShadowActive = isDark
+    ? '0 2px 6px -2px rgba(0, 0, 0, 0.34)'
+    : `0 1px 3px rgba(${outlineRgb}, 0.07)`;
+  const softHeroShadow = isDark
+    ? 'inset 0 1px 0 rgba(255, 255, 255, 0.05), 0 12px 32px -10px rgba(0, 0, 0, 0.48)'
+    : `0 2px 8px -2px rgba(${outlineRgb}, 0.05), 0 14px 32px -12px rgba(${outlineRgb}, 0.10)`;
+  const softPillIdleShadow = isDark
+    ? 'inset 0 1px 0 rgba(255, 255, 255, 0.04), 0 1px 2px rgba(0, 0, 0, 0.24)'
+    : `0 1px 2px rgba(${outlineRgb}, 0.04)`;
+  const softHighlightAlpha = p.activeInk === '#FFFFFF' ? 0.14 : 0.25;
+  const softPillActiveShadow = isDark
+    ? `inset 0 1px 0 rgba(255, 255, 255, ${softHighlightAlpha}), 0 4px 12px -3px rgba(0, 0, 0, 0.40)`
+    : `0 2px 8px -2px rgba(${outlineRgb}, 0.18)`;
+  const softPillActiveShadowPressed = isDark
+    ? '0 1px 4px rgba(0, 0, 0, 0.28)'
+    : `0 1px 3px rgba(${outlineRgb}, 0.12)`;
+  const softNumpadShadow = isDark
+    ? 'inset 0 1px 0 rgba(255, 255, 255, 0.045), 0 2px 6px -1px rgba(0, 0, 0, 0.34)'
+    : `0 1px 2px rgba(${outlineRgb}, 0.05), 0 2px 6px -2px rgba(${outlineRgb}, 0.05)`;
+  const softPrimaryBtnShadow = isDark
+    ? `inset 0 1px 0 rgba(255, 255, 255, ${softHighlightAlpha}), 0 8px 20px -6px rgba(0, 0, 0, 0.46)`
+    : `0 4px 14px -4px rgba(${outlineRgb}, 0.22)`;
+  const softPrimaryBtnShadowActive = isDark
+    ? '0 2px 8px -2px rgba(0, 0, 0, 0.34)'
+    : `0 1px 4px rgba(${outlineRgb}, 0.16)`;
+  const softDockShadow = isDark
+    ? 'inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 16px 36px -6px rgba(0, 0, 0, 0.54)'
+    : `0 8px 28px -4px rgba(${outlineRgb}, 0.11), 0 2px 8px -2px rgba(${outlineRgb}, 0.05)`;
+  const softLensShadow = isDark
+    ? '0 2px 10px -2px rgba(0, 0, 0, 0.36)'
+    : `0 2px 8px -2px rgba(${outlineRgb}, 0.20)`;
+  const softSheetShadow = isDark
     ? 'inset 0 1px 0 rgba(255, 255, 255, 0.05), 0 24px 64px -12px rgba(0, 0, 0, 0.62)'
     : `0 24px 60px -12px rgba(${outlineRgb}, 0.16), 0 4px 16px -4px rgba(${outlineRgb}, 0.07)`;
 
@@ -1616,23 +1662,47 @@ export function buildCssVarsForPalette(palette) {
       : p.textPrimary,
     '--v-numpad-special-bg': isDark ? p.elevated : p.well,
     '--v-numpad-special-hover': isDark ? mixHex(p.elevated, p.textPrimary, 0.06) : mixHex(p.well, p.outline, 0.06),
-    '--v-numpad-border': isDark ? p.border : `rgba(${outlineRgb}, 0.12)`,
-    '--v-card-border': isDark ? p.border : `rgba(${outlineRgb}, 0.10)`,
-    '--v-elevated-border': isDark ? p.borderStrong : `rgba(${outlineRgb}, 0.16)`,
-    '--v-input-border': isDark ? p.borderStrong : `rgba(${outlineRgb}, 0.16)`,
-    '--v-subtle-border': isDark ? p.border : `rgba(${outlineRgb}, 0.08)`,
-    '--v-dash-border': isDark ? p.borderStrong : `rgba(${outlineRgb}, 0.18)`,
-    '--v-divider': isDark ? p.border : `rgba(${outlineRgb}, 0.10)`,
+    '--v-numpad-border': isDark ? p.outline : `rgba(${outlineRgb}, 0.82)`,
+    '--v-card-border': isDark ? p.border : `rgba(${outlineRgb}, 0.18)`,
+    '--v-elevated-border': isDark ? p.borderStrong : `rgba(${outlineRgb}, 0.34)`,
+    '--v-input-border': isDark ? p.borderStrong : `rgba(${outlineRgb}, 0.24)`,
+    '--v-subtle-border': isDark ? p.border : `rgba(${outlineRgb}, 0.14)`,
+    '--v-dash-border': isDark ? p.borderStrong : `rgba(${outlineRgb}, 0.28)`,
+    '--v-divider': isDark ? p.border : `rgba(${outlineRgb}, 0.18)`,
     '--v-cta-idle-bg': isDark ? p.surface : p.well,
-    '--v-cta-idle-border': isDark ? p.borderStrong : `rgba(${outlineRgb}, 0.14)`,
-    '--v-halo-accent-alpha': isDark ? '0.12' : '0.12',
-    '--v-halo-info-alpha': isDark ? '0.06' : '0.06',
-    '--v-handle-color': isDark ? `rgba(${hexToRgbTriplet(p.textMuted)}, 0.45)` : `rgba(${outlineRgb}, 0.22)`,
-    '--v-badge-border': isDark ? 'rgba(255, 255, 255, 0.14)' : `rgba(${outlineRgb}, 0.14)`,
-    '--v-nav-lens-border': 'transparent',
+    '--v-cta-idle-border': isDark ? p.borderStrong : `rgba(${outlineRgb}, 0.22)`,
+    '--v-halo-accent-alpha': isDark ? '0.14' : '0.14',
+    '--v-halo-info-alpha': isDark ? '0.07' : '0.07',
+    '--v-handle-color': isDark ? `rgba(${hexToRgbTriplet(p.textMuted)}, 0.45)` : `rgba(${outlineRgb}, 0.25)`,
+    '--v-badge-border': p.outline,
+    '--v-nav-lens-border': p.outline,
     '--v-badge-on-outline': ensureAccessibleColor(p.accent, p.outline, 4.5, '#090A0E', '#FFFFFF'),
     '--v-edit-idle-bg': isDark ? p.elevated : p.well,
-    '--v-edit-idle-hover': p.isSignatureLight ? p.textPrimary : p.textAccent
+    '--v-edit-idle-hover': p.isSignatureLight ? p.textPrimary : p.textAccent,
+    '--v-soft-sheen': softSheen,
+    '--v-soft-card-shadow': softCardShadow,
+    '--v-soft-elevated-shadow': softElevatedShadow,
+    '--v-soft-elevated-shadow-active': softElevatedShadowActive,
+    '--v-soft-hero-shadow': softHeroShadow,
+    '--v-soft-pill-idle-shadow': softPillIdleShadow,
+    '--v-soft-pill-active-shadow': softPillActiveShadow,
+    '--v-soft-pill-active-shadow-pressed': softPillActiveShadowPressed,
+    '--v-soft-numpad-shadow': softNumpadShadow,
+    '--v-soft-primary-btn-shadow': softPrimaryBtnShadow,
+    '--v-soft-primary-btn-shadow-active': softPrimaryBtnShadowActive,
+    '--v-soft-dock-shadow': softDockShadow,
+    '--v-soft-lens-shadow': softLensShadow,
+    '--v-soft-sheet-shadow': softSheetShadow,
+    '--v-soft-numpad-border': isDark ? p.border : `rgba(${outlineRgb}, 0.12)`,
+    '--v-soft-card-border': isDark ? p.border : `rgba(${outlineRgb}, 0.10)`,
+    '--v-soft-elevated-border': isDark ? p.borderStrong : `rgba(${outlineRgb}, 0.16)`,
+    '--v-soft-input-border': isDark ? p.borderStrong : `rgba(${outlineRgb}, 0.16)`,
+    '--v-soft-subtle-border': isDark ? p.border : `rgba(${outlineRgb}, 0.08)`,
+    '--v-soft-dash-border': isDark ? p.borderStrong : `rgba(${outlineRgb}, 0.18)`,
+    '--v-soft-divider': isDark ? p.border : `rgba(${outlineRgb}, 0.10)`,
+    '--v-soft-cta-idle-border': isDark ? p.borderStrong : `rgba(${outlineRgb}, 0.14)`,
+    '--v-soft-badge-border': isDark ? 'rgba(255, 255, 255, 0.14)' : `rgba(${outlineRgb}, 0.14)`,
+    '--v-soft-nav-lens-border': 'transparent'
   };
 }
 
@@ -1679,7 +1749,7 @@ export function applyThemeToDocument(themeDef) {
       localStorage.setItem(
         THEME_PAINT_CACHE_KEY,
         JSON.stringify({
-          version: 2,
+          version: 4,
           family: themeDef.family,
           mode: themeDef.mode || (isDark ? 'dark' : 'light'),
           dark: {

@@ -348,7 +348,7 @@ function WorkspaceShell() {
       </aside>
 
       {/* Right Main Workspace */}
-      <div className="flex-1 min-w-0 flex flex-col overflow-hidden relative">
+      <div className="flex-1 min-w-0 min-h-0 flex flex-col overflow-hidden relative">
         {toast && (
           <div
             role="status"

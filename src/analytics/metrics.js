@@ -688,6 +688,7 @@ export function computeAnalytics({
     }
   }
 
+  const hasFilteredSpan = analyticsRange !== 'all' || minFilteredTs !== Infinity;
   const startDayIdx = utcDayIndex(periodStartDate);
   const streakEndDate = periodEndDate.getTime() > now.getTime() ? endOfDay(now) : periodEndDate;
   const endDayIdx = utcDayIndex(streakEndDate);
@@ -1065,6 +1066,11 @@ export function computeAnalytics({
     homeCurrency: baseHomeCurrency,
     windowLabel: activeWindow.label,
     effectiveDays,
+    dataSpanDays: hasFilteredSpan ? effectiveDays : 0,
+    periodStartAt: hasFilteredSpan ? periodStartDate.getTime() : null,
+    periodEndAt: hasFilteredSpan
+      ? (analyticsRange === 'custom' && periodEndDate.getTime() > now.getTime() ? streakEndDate : periodEndDate).getTime()
+      : null,
     daysInCurrentMonth,
     monthElapsedPct,
     remainingDaysInMonth,

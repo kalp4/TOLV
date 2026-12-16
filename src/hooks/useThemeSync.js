@@ -38,7 +38,7 @@ export function useThemeSync({
   const [themePref, setThemePref] = useState(initialThemePrefs.family);
   const [themeMode, setThemeMode] = useState(initialThemePrefs.mode);
   const [surfaceStyle, setSurfaceStyle] = useState(() => {
-    try { return normalizeSurfaceStyle(localStorage.getItem(SURFACE_STYLE_KEY)); } catch { return 'soft'; }
+    try { return normalizeSurfaceStyle(localStorage.getItem(SURFACE_STYLE_KEY)); } catch { return 'tactile'; }
   });
   const [themeSyncStatus, setThemeSyncStatus] = useState(() =>
     typeof navigator !== 'undefined' && navigator.onLine ? 'local' : 'offline'
@@ -301,7 +301,7 @@ export function useThemeSync({
         ? {
             family: 'default',
             mode: 'dark',
-            surfaceStyle: 'soft',
+            surfaceStyle: 'tactile',
             customThemes: [],
             updatedAt: ''
           }
@@ -339,7 +339,7 @@ export function useThemeSync({
         setCustomThemes(clearedCustom);
         setThemePref('default');
         setThemeMode('dark');
-        setSurfaceStyle('soft');
+        setSurfaceStyle('tactile');
         themeUpdatedAtRef.current = '';
         try { localStorage.removeItem(THEME_UPDATED_AT_KEY); } catch {}
         setThemeSyncStatus('synced');
@@ -351,7 +351,7 @@ export function useThemeSync({
         snap.customThemes.length > 0 ||
         snap.family !== 'default' ||
         snap.mode !== 'dark' ||
-        snap.surfaceStyle === 'flat';
+        snap.surfaceStyle !== 'tactile';
       if (hasLocalPrefs) {
         const nowIso = snap.updatedAt || new Date().toISOString();
         themeUpdatedAtRef.current = nowIso;

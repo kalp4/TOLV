@@ -55,7 +55,7 @@
               var variant =
                 !isLegacyDefault &&
                 paintCache &&
-                paintCache.version === 2 &&
+                paintCache.version === 4 &&
                 paintCache.family === normalizedFamily
                   ? paintCache[effectiveMode]
                   : null;
@@ -78,8 +78,8 @@
           document.documentElement.style.backgroundColor = backgroundHex;
           document.documentElement.style.colorScheme = isDark ? 'dark' : 'light';
           document.documentElement.dataset.theme = isDark ? 'dark' : 'light';
-          var savedSurfaceStyle = localStorage.getItem('tapx_surface_style_v1');
-          document.documentElement.dataset.surfaceStyle = savedSurfaceStyle === 'flat' ? 'flat' : 'soft';
+          var savedSurfaceStyle = localStorage.getItem('tapx_surface_style_v2');
+          document.documentElement.dataset.surfaceStyle = savedSurfaceStyle === 'soft' ? 'soft' : 'tactile';
           var isStandalone = Boolean(
             window.navigator.standalone ||
               (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches)
