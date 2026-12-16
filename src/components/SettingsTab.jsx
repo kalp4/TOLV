@@ -442,7 +442,7 @@ export function SettingsTab(props = {}) {
                 </h3>
                 <p className={`text-[11px] font-medium ${theme.textMuted}`}>
                   {shortcutPlatform === 'android'
-                    ? 'Pin 1-tap PWA icons or import a headless Quick Tile shortcut'
+                    ? 'Import a headless Quick Tile shortcut or pin 1-tap PWA icons'
                     : 'Log directly via Action Button, Lock Screen, Control Center, or Siri'}
                 </p>
               </div>
@@ -528,42 +528,20 @@ export function SettingsTab(props = {}) {
               </>
             ) : (
               <div className="space-y-3">
-                <div className={`${theme.well} p-3 rounded-2xl space-y-2`}>
+                <div className={`${theme.well} p-3 rounded-2xl space-y-2.5`}>
                   <div className="flex items-center justify-between gap-2">
                     <p className={`text-[11px] font-display font-bold ${theme.textPrimary}`}>
-                      Option 1 · PWA Shortcuts
+                      Option 1 · HTTP Shortcuts
                     </p>
                     <span
                       className={`text-[10px] px-2 py-0.5 rounded-full border font-display font-bold shrink-0 ${theme.accentBadge} ${theme.badgeBorder}`}
                     >
-                      No App Needed
-                    </span>
-                  </div>
-                  <ol className={`list-decimal list-inside space-y-1 text-[11px] leading-relaxed font-medium ${theme.textSecondary}`}>
-                    <li>
-                      Open Tolv in Chrome and tap <strong>⋮</strong> → <strong>Install app</strong> (or{' '}
-                      <strong>Add to Home screen</strong>).
-                    </li>
-                    <li>
-                      Long-press the <strong>Tolv</strong> icon and drag <strong>Log Expense</strong>,{' '}
-                      <strong>Log Income</strong>, or <strong>Split Expense</strong> onto your Home Screen as 1-tap icons.
-                    </li>
-                  </ol>
-                </div>
-
-                <div className={`pt-2.5 border-t border-dashed space-y-2.5 ${theme.divider}`}>
-                  <div className="flex items-center justify-between gap-2">
-                    <p className={`text-[11px] font-display font-bold ${theme.textPrimary}`}>
-                      Option 2 · HTTP Shortcuts
-                    </p>
-                    <span
-                      className={`text-[10px] px-2 py-0.5 rounded-full border font-display font-bold shrink-0 ${theme.pillIdle} ${theme.badgeBorder}`}
-                    >
-                      Headless · Quick Tile
+                      Recommended · Headless
                     </span>
                   </div>
                   <p className={`text-[11px] font-medium leading-relaxed ${theme.textMuted}`}>
-                    Logs via native Android dialogs without opening Tolv, with your token pre-configured.
+                    More convenient long-term: logs via native Android dialogs from Quick Settings, Lock Screen, or
+                    Back Tap without opening Tolv — token pre-configured.
                   </p>
                   <button
                     type="button"
@@ -592,16 +570,77 @@ export function SettingsTab(props = {}) {
                       <ExternalLink className="w-3 h-3 shrink-0" aria-hidden="true" />
                     </a>
                   )}
+                  <div className={`pt-2 border-t border-dashed space-y-1.5 text-[11px] ${theme.divider} ${theme.textSecondary}`}>
+                    <p className={`font-display font-bold ${theme.textPrimary}`}>
+                      Detailed Setup Guide:
+                    </p>
+                    <ol className="list-decimal list-inside space-y-1.5 leading-relaxed font-medium">
+                      <li>
+                        <strong>Install app:</strong> Tap <strong>Get HTTP Shortcuts</strong> above to install the free,
+                        open-source <strong>HTTP Shortcuts</strong> app from Google Play, then open it once.
+                      </li>
+                      <li>
+                        <strong>Download config:</strong> Tap <strong>Download Android Shortcut (.json)</strong> above
+                        to save <code className="font-mono">tolv-android-shortcut.json</code> to your{' '}
+                        <strong>Downloads</strong> folder (your endpoint &amp; <code className="font-mono">X-Shortcut-Token</code>{' '}
+                        are pre-filled).
+                      </li>
+                      <li>
+                        <strong>Import file:</strong> Inside HTTP Shortcuts, tap the <strong>⋮</strong> menu (top
+                        right) → <strong>Import / Export</strong> → <strong>Import from File</strong> and select{' '}
+                        <code className="font-mono">tolv-android-shortcut.json</code>.
+                      </li>
+                      <li>
+                        <strong>Test once:</strong> Tap <strong>Tolv Quick Log</strong> inside the app to confirm it
+                        fetches your wallets and categories cleanly.
+                      </li>
+                      <li>
+                        <strong>Pin for 1-tap access:</strong>
+                        <ul className={`list-disc list-inside pl-3 mt-1 space-y-1 text-[10.5px] ${theme.textMuted}`}>
+                          <li>
+                            <strong>Quick Settings Tile:</strong> Long-press <strong>Tolv Quick Log</strong> →{' '}
+                            <strong>Edit</strong> → <strong>Trigger &amp; Execution Settings</strong> → enable{' '}
+                            <strong>Allow triggering via Quick Settings Tile</strong> → save. Pull down Quick
+                            Settings, tap the <strong>Edit (pencil)</strong> icon, and drag{' '}
+                            <strong>Trigger shortcut</strong> into your active tiles.
+                          </li>
+                          <li>
+                            <strong>Home Screen Icon:</strong> Long-press <strong>Tolv Quick Log</strong> →{' '}
+                            <strong>Place on Home Screen</strong> (or add an HTTP Shortcuts widget).
+                          </li>
+                          <li>
+                            <strong>Back Tap / Lock Screen:</strong> On Pixel use{' '}
+                            <strong>Settings → System → Gestures → Quick Tap</strong>; on Samsung use{' '}
+                            <strong>Good Lock → RegiStar → Back-Tap</strong> or a Lock Screen shortcut.
+                          </li>
+                        </ul>
+                      </li>
+                    </ol>
+                  </div>
+                </div>
+
+                <div className={`pt-2.5 border-t border-dashed space-y-2 ${theme.divider}`}>
+                  <div className="flex items-center justify-between gap-2">
+                    <p className={`text-[11px] font-display font-bold ${theme.textPrimary}`}>
+                      Option 2 · PWA Shortcuts
+                    </p>
+                    <span
+                      className={`text-[10px] px-2 py-0.5 rounded-full border font-display font-bold shrink-0 ${theme.pillIdle} ${theme.badgeBorder}`}
+                    >
+                      No App Needed
+                    </span>
+                  </div>
+                  <p className={`text-[11px] font-medium leading-relaxed ${theme.textMuted}`}>
+                    Zero extra apps required — opens directly into Tolv&apos;s keypad with the chosen mode selected.
+                  </p>
                   <ol className={`list-decimal list-inside space-y-1 text-[11px] leading-relaxed font-medium ${theme.textSecondary}`}>
-                    <li>Install the free open-source HTTP Shortcuts app from Google Play.</li>
                     <li>
-                      Open <strong>Settings</strong> → <strong>Import &amp; Export</strong> →{' '}
-                      <strong>Import from File</strong> and select{' '}
-                      <code className="font-mono">tolv-android-shortcut.json</code>.
+                      Open Tolv in Chrome and tap <strong>⋮</strong> → <strong>Install app</strong> (or{' '}
+                      <strong>Add to Home screen</strong>).
                     </li>
                     <li>
-                      Pin <strong>Tolv Quick Log</strong> to your Quick Settings tile, Home Screen, Lock Screen, or Back
-                      Tap (Pixel Quick Tap / Samsung RegiStar).
+                      Long-press the <strong>Tolv</strong> icon and drag <strong>Log Expense</strong>,{' '}
+                      <strong>Log Income</strong>, or <strong>Split Expense</strong> onto your Home Screen as 1-tap icons.
                     </li>
                   </ol>
                 </div>

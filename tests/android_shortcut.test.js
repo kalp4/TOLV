@@ -228,3 +228,13 @@ test('buildHttpShortcutsConfig strips query token, embeds header auth, and gener
   assert.equal(downloadHttpShortcutsConfig({ endpointUrl: 'https://tolv.app/api/shortcut', token: '' }), false);
   assert.equal(downloadHttpShortcutsConfig({ endpointUrl: 'https://tolv.app/api/shortcut', token }), false);
 });
+
+test('SettingsTab promotes HTTP Shortcuts as Option 1 ahead of PWA Shortcuts as Option 2', () => {
+  const settingsSrc = readFileSync(new URL('../src/components/SettingsTab.jsx', import.meta.url), 'utf8');
+  const option1Idx = settingsSrc.indexOf('Option 1 · HTTP Shortcuts');
+  const option2Idx = settingsSrc.indexOf('Option 2 · PWA Shortcuts');
+
+  assert.ok(option1Idx > -1, 'Option 1 · HTTP Shortcuts heading should exist');
+  assert.ok(option2Idx > -1, 'Option 2 · PWA Shortcuts heading should exist');
+  assert.ok(option1Idx < option2Idx, 'Option 1 · HTTP Shortcuts must appear before Option 2 · PWA Shortcuts');
+});
