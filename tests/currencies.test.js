@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import {
+  CURRENCIES,
   DEFAULT_RATES_USD,
   UN_CURRENCY_CODES,
   buildCloudCurrencyPayload,
@@ -220,4 +222,27 @@ test('supports strictly UN-recognized currencies, dynamic Intl metadata, search,
   } finally {
     globalThis.localStorage = prevStorage;
   }
+});
+
+test('default quick currencies are INR, USD, EUR, GHS and CurrencyPicker exposes scroll cues and Other panel', () => {
+  assert.deepEqual(
+    CURRENCIES.map((c) => c.code),
+    ['INR', 'USD', 'EUR', 'GHS']
+  );
+
+  const ghs = getCurrencyMeta('GHS');
+  assert.equal(ghs.code, 'GHS');
+  assert.equal(ghs.symbol, 'GH₵');
+  assert.equal(ghs.decimals, 2);
+  assert.equal(normalizeCurrencyCode('GH₵'), 'GHS');
+  assert.equal(normalizeCurrencyCode('₵'), 'GHS');
+  assert.ok(DEFAULT_RATES_USD.GHS > 0);
+  assert.ok(convertCurrencyAmount(100, 'USD', 'GHS', DEFAULT_RATES_USD) > 100);
+
+  const controlsSrc = readFileSync(new URL('../src/components/Controls.jsx', import.meta.url), 'utf8');
+  assert.ok(controlsSrc.includes('thin-x-scroll'), 'CurrencyPicker should use visible horizontal scroll track');
+  assert.ok(controlsSrc.includes('Scroll currencies left'));
+  assert.ok(controlsSrc.includes('Scroll currencies right'));
+  assert.ok(controlsSrc.includes('<span>Other</span>'));
+  assert.equal(controlsSrc.includes('<span>All</span>'), false);
 });

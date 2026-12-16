@@ -27,6 +27,7 @@ const CURATED_CURRENCY_OVERRIDES = [
   { code: 'INR', symbol: '₹', flag: '🇮🇳', name: 'Indian Rupee', locale: 'en-IN', decimals: 2 },
   { code: 'USD', symbol: '$', flag: '🇺🇸', name: 'US Dollar', locale: 'en-US', decimals: 2 },
   { code: 'EUR', symbol: '€', flag: '🇪🇺', name: 'Euro', locale: 'en-IE', decimals: 2 },
+  { code: 'GHS', symbol: 'GH₵', flag: '🇬🇭', name: 'Ghanaian Cedi', locale: 'en-GH', decimals: 2 },
   { code: 'GBP', symbol: '£', flag: '🇬🇧', name: 'British Pound', locale: 'en-GB', decimals: 2 },
   { code: 'AED', symbol: 'د.إ', flag: '🇦🇪', name: 'UAE Dirham', locale: 'en-US', decimals: 2 },
   { code: 'SGD', symbol: 'S$', flag: '🇸🇬', name: 'Singapore Dollar', locale: 'en-SG', decimals: 2 },
@@ -68,13 +69,14 @@ const CURATED_CURRENCY_OVERRIDES = [
 ];
 
 // Fast quick-pick currencies rendered before expanding the full searchable UN currency list.
-export const CURRENCIES = CURATED_CURRENCY_OVERRIDES.slice(0, 12);
+export const CURRENCIES = CURATED_CURRENCY_OVERRIDES.slice(0, 4);
 
 // Offline reference fallback rates anchored at USD = 1.0 until live FX rates finish syncing.
 export const DEFAULT_RATES_USD = {
   USD: 1,
   INR: 92.59,
   EUR: 0.919,
+  GHS: 15.5,
   GBP: 0.767,
   AED: 3.6725,
   SGD: 1.292,
@@ -138,6 +140,9 @@ const SYMBOL_TO_CODE = {
   usd: 'USD',
   '€': 'EUR',
   eur: 'EUR',
+  'gh₵': 'GHS',
+  '₵': 'GHS',
+  ghs: 'GHS',
   '£': 'GBP',
   gbp: 'GBP',
   'د.إ': 'AED',

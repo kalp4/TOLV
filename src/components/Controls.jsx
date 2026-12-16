@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Globe, Minus, Plus, Search, X } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Globe, Minus, Plus, Search, X } from 'lucide-react';
 import {
   ICON_CATALOG,
   ICON_GROUPS,
@@ -1028,12 +1028,13 @@ export function CurrencyPicker({
   value = 'INR',
   onChange,
   quickCodes = [],
-  extraCodes = [],
   showSymbolOnChips = false,
   expanded: controlledExpanded,
   onToggleExpanded = null
 }) {
   const [internalExpanded, setInternalExpanded] = useState(false);
+  const scrollTrackRef = useRef(null);
+  const [scrollState, setScrollState] = useState({ left: false, right: false });
 
   const isExpanded = typeof controlledExpanded === 'boolean' ? controlledExpanded : internalExpanded;
   const setExpanded = (next) => {
@@ -1055,38 +1056,136 @@ export function CurrencyPicker({
       out.push(getCurrencyMeta(code));
     };
 
+    for (const c of CURRENCIES) addCode(c.code);
     addCode(activeCode);
     for (const c of quickCodes) addCode(c);
-    for (const c of extraCodes) addCode(c);
-    for (const c of CURRENCIES) addCode(c.code);
     return out;
-  }, [activeCode, quickCodes, extraCodes]);
+  }, [activeCode, quickCodes]);
+
+  const updateScrollState = useCallback(() => {
+    const el = scrollTrackRef.current;
+    if (!el) return;
+    const maxScroll = Math.max(0, el.scrollWidth - el.clientWidth);
+    const nextLeft = el.scrollLeft > 4;
+    const nextRight = maxScroll > 4 && el.scrollLeft < maxScroll - 4;
+    setScrollState((prev) =>
+      prev.left === nextLeft && prev.right === nextRight
+        ? prev
+        : { left: nextLeft, right: nextRight }
+    );
+  }, []);
+
+  useEffect(() => {
+    if (isExpanded) return undefined;
+    const el = scrollTrackRef.current;
+    if (!el) return undefined;
+
+    const raf =
+      typeof requestAnimationFrame === 'function'
+        ? requestAnimationFrame(updateScrollState)
+        : null;
+    if (!raf) {
+      const timer = setTimeout(updateScrollState, 0);
+      return () => clearTimeout(timer);
+    }
+
+    let observer = null;
+    if (typeof ResizeObserver === 'function') {
+      observer = new ResizeObserver(updateScrollState);
+      observer.observe(el);
+    }
+    window.addEventListener('resize', updateScrollState);
+
+    return () => {
+      if (typeof cancelAnimationFrame === 'function') cancelAnimationFrame(raf);
+      observer?.disconnect();
+      window.removeEventListener('resize', updateScrollState);
+    };
+  }, [isExpanded, quickList, updateScrollState]);
+
+  useEffect(() => {
+    if (isExpanded) return;
+    const el = scrollTrackRef.current;
+    if (!el || el.scrollWidth <= el.clientWidth) return;
+    const activeChip = el.querySelector('[aria-pressed="true"]');
+    if (activeChip && typeof activeChip.scrollIntoView === 'function') {
+      activeChip.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'nearest' });
+    }
+  }, [activeCode, isExpanded]);
+
+  const scrollTrackBy = (delta) => {
+    const el = scrollTrackRef.current;
+    if (!el) return;
+    playQuickChip();
+    el.scrollBy({ left: delta, behavior: 'smooth' });
+  };
+
+  const scrollMaskStyle =
+    scrollState.left || scrollState.right
+      ? {
+          maskImage: `linear-gradient(to right, ${
+            scrollState.left ? 'transparent 0%, black 14px' : 'black 0%'
+          }, ${scrollState.right ? 'black calc(100% - 14px), transparent 100%' : 'black 100%'})`,
+          WebkitMaskImage: `linear-gradient(to right, ${
+            scrollState.left ? 'transparent 0%, black 14px' : 'black 0%'
+          }, ${scrollState.right ? 'black calc(100% - 14px), transparent 100%' : 'black 100%'})`
+        }
+      : undefined;
 
   return (
     <div className="space-y-2 w-full max-w-full min-w-0">
       {!isExpanded ? (
-        <div className="w-full max-w-full min-w-0 flex items-center gap-1.5 overflow-x-auto touch-pan-x no-scrollbar px-0.5 pt-0.5 pb-1.5">
-          {quickList.map((item) => (
-            <SelectionChip
-              key={item.code}
-              theme={theme}
-              active={activeCode === item.code}
-              onClick={() => {
-                playQuickChip();
-                onChange?.(item.code);
-              }}
+        <div className="w-full max-w-full min-w-0 flex items-start gap-1.5">
+          <div className="flex-1 min-w-0 flex items-center gap-1">
+            {scrollState.left && (
+              <button
+                type="button"
+                aria-label="Scroll currencies left"
+                onClick={() => scrollTrackBy(-140)}
+                className={`w-6 h-7 rounded-full flex items-center justify-center shrink-0 mb-1.5 tactile-press ${theme.pillIdle}`}
+              >
+                <ChevronLeft className="w-3.5 h-3.5" aria-hidden="true" />
+              </button>
+            )}
+            <div
+              ref={scrollTrackRef}
+              onScroll={updateScrollState}
+              style={scrollMaskStyle}
+              className="flex-1 min-w-0 flex items-center gap-1.5 touch-pan-x thin-x-scroll px-0.5 pt-0.5 pb-1.5"
             >
-              <CurrencyBadge
-                code={item.code}
-                symbol={item.symbol}
-                variant="symbol"
-                active={activeCode === item.code}
-                size={showSymbolOnChips ? 'sm' : 'xs'}
-                theme={theme}
-              />
-              <span>{item.code}</span>
-            </SelectionChip>
-          ))}
+              {quickList.map((item) => (
+                <SelectionChip
+                  key={item.code}
+                  theme={theme}
+                  active={activeCode === item.code}
+                  onClick={() => {
+                    playQuickChip();
+                    onChange?.(item.code);
+                  }}
+                >
+                  <CurrencyBadge
+                    code={item.code}
+                    symbol={item.symbol}
+                    variant="symbol"
+                    active={activeCode === item.code}
+                    size={showSymbolOnChips ? 'sm' : 'xs'}
+                    theme={theme}
+                  />
+                  <span>{item.code}</span>
+                </SelectionChip>
+              ))}
+            </div>
+            {scrollState.right && (
+              <button
+                type="button"
+                aria-label="Scroll currencies right"
+                onClick={() => scrollTrackBy(140)}
+                className={`w-6 h-7 rounded-full flex items-center justify-center shrink-0 mb-1.5 tactile-press ${theme.pillIdle}`}
+              >
+                <ChevronRight className="w-3.5 h-3.5" aria-hidden="true" />
+              </button>
+            )}
+          </div>
 
           <button
             type="button"
@@ -1095,10 +1194,10 @@ export function CurrencyPicker({
               playQuickChip();
               setExpanded(true);
             }}
-            className={`px-3 py-1.5 rounded-full text-xs font-display font-bold flex items-center gap-1.5 shrink-0 transition-all duration-150 tactile-press ${theme.pillIdle}`}
+            className={`px-3 py-1.5 mt-0.5 rounded-full text-xs font-display font-bold flex items-center gap-1.5 shrink-0 transition-all duration-150 tactile-press ${theme.pillIdle}`}
           >
             <Globe className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-            <span>All</span>
+            <span>Other</span>
           </button>
         </div>
       ) : (

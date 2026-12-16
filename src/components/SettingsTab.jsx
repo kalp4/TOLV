@@ -69,8 +69,6 @@ export function SettingsTab(props = {}) {
   const onChangeHomeCurrency = props.onChangeHomeCurrency ?? wsActions?.handleChangeHomeCurrency ?? null;
   const quickCurrencyCodes =
     props.quickCurrencyCodes ?? wsLedger?.accounts?.map((a) => a.currency) ?? [];
-  const extraCurrencyCodes =
-    props.extraCurrencyCodes ?? Object.keys(wsLedger?.fxRates || {});
   const soundEnabled = props.soundEnabled ?? wsUi?.soundEnabled;
   const onToggleSound = props.onToggleSound ?? wsActions?.onToggleSound;
   const settingsSection = props.settingsSection ?? wsUi?.settingsSection;
@@ -427,7 +425,6 @@ export function SettingsTab(props = {}) {
               value={homeCurrency}
               onChange={onChangeHomeCurrency}
               quickCodes={quickCurrencyCodes}
-              extraCodes={extraCurrencyCodes}
               expanded={homeCurrencyExpanded}
               onToggleExpanded={setHomeCurrencyExpanded}
             />

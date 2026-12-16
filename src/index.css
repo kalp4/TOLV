@@ -218,6 +218,27 @@
   scrollbar-width: none;
 }
 
+.thin-x-scroll {
+  overflow-x: auto;
+  overflow-y: hidden;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: thin;
+  scrollbar-color: var(--v-border-strong) transparent;
+}
+
+.thin-x-scroll::-webkit-scrollbar {
+  height: 4px;
+}
+
+.thin-x-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.thin-x-scroll::-webkit-scrollbar-thumb {
+  background-color: var(--v-border-strong);
+  border-radius: 9999px;
+}
+
 .tabular-nums {
   font-variant-numeric: tabular-nums;
 }

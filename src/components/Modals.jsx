@@ -66,8 +66,6 @@ export function AccountModal(props = {}) {
   const theme = props.theme ?? wsUi?.theme;
   const account = props.account !== undefined ? props.account : wsUi?.accountDraft?.account || null;
   const homeCurrency = props.homeCurrency ?? wsLedger?.homeCurrency ?? 'INR';
-  const extraCurrencyCodes =
-    props.extraCurrencyCodes ?? Object.keys(wsLedger?.fxRates || {});
   const pendingDeleteId = props.pendingDeleteId ?? wsUi?.pendingDeleteId;
   const busy = props.busy ?? false;
   const onSave = props.onSave ?? wsActions?.saveAccount;
@@ -189,7 +187,6 @@ export function AccountModal(props = {}) {
           value={currency}
           onChange={setCurrency}
           quickCodes={[homeCurrency]}
-          extraCodes={extraCurrencyCodes}
           showSymbolOnChips
         />
       </div>
