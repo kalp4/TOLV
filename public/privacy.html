@@ -338,15 +338,15 @@
       </header>
 
       <div class="hero">
-        <span class="badge">Privacy &amp; Data Protection</span>
+        <span class="badge">Privacy &amp; Proprietary Rights</span>
         <h1>Privacy Policy</h1>
-        <p class="meta">Effective Date: November 15, 2026 &middot; Last Updated: December 11, 2026</p>
+        <p class="meta">Effective Date: November 15, 2026 &middot; Last Updated: December 16, 2026</p>
       </div>
 
       <div class="summary-card">
         <p>
-          <strong>Tolv</strong> (<a href="https://tolv.vercel.app">https://tolv.vercel.app</a>) is a personal
-          multi-wallet expense tracking web application developed and operated by <strong>Kalp Patel</strong>.
+          <strong>Tolv</strong> (<a href="https://tolv.vercel.app">https://tolv.vercel.app</a>) is a private,
+          proprietary multi-wallet expense tracking web application developed and operated by <strong>Kalp Patel</strong>.
           Your financial records belong strictly to you—we never sell, rent, advertise against, or share your
           personal or financial information with third parties.
         </p>
@@ -368,14 +368,16 @@
           </li>
           <li>
             <strong>User-Entered Financial Records:</strong> Wallets/accounts, initial and current balances,
-            custom expense or income categories, custom icons, optional monthly spending limits, currency
-            preferences, transaction amounts, notes, and timestamps that you voluntarily enter into Tolv.
+            custom expense or income categories, custom icons, optional monthly spending limits, currency and
+            theme preferences, split/reimbursement details, transaction amounts, notes, and timestamps that
+            you voluntarily enter into Tolv.
           </li>
           <li>
-            <strong>Automation &amp; Local Storage Data:</strong> A unique, revocable Shortcut Security Token
-            generated for your account to authenticate Apple Shortcuts / webhook requests, along with
-            local browser storage (<code>localStorage</code>) on your device to provide instant offline-ready
-            loading and theme preferences.
+            <strong>Shortcuts &amp; Local Storage Data:</strong> A unique, revocable Shortcut Security Token
+            (<code>X-Shortcut-Token</code>) generated for your account to authenticate iOS (Apple Shortcuts)
+            and Android (HTTP Shortcuts) requests, along with local browser storage (<code>localStorage</code>
+            and <code>IndexedDB</code>) on your device to provide instant offline-ready loading, offline sync
+            queuing, and theme preferences.
           </li>
         </ul>
       </section>
@@ -385,10 +387,10 @@
         <p>We process the information described above exclusively for the following purposes:</p>
         <ul>
           <li>Authenticating your session and isolating your workspace from other users.</li>
-          <li>Calculating wallet balances, inter-wallet transfers, category totals, and spending insights.</li>
+          <li>Calculating wallet balances, multi-currency conversions, inter-wallet transfers, category totals, and spending insights.</li>
           <li>
-            Validating and recording quick expense or income entries submitted through your personal Apple
-            Shortcuts webhook URL.
+            Validating and recording quick expense or income entries submitted through your personal iOS or
+            Android shortcut configuration.
           </li>
           <li>Maintaining application uptime, security, and database integrity.</li>
         </ul>
@@ -428,7 +430,7 @@
           </li>
           <li>
             <strong>Vercel:</strong> Hosts the Tolv web interface and executes serverless API endpoints
-            (such as <code>/api/shortcut</code>) over encrypted HTTPS connections.
+            (such as <code>/api/shortcut</code> and <code>/api/rates</code>) over encrypted HTTPS connections.
           </li>
         </ul>
       </section>
@@ -438,7 +440,7 @@
         <p>
           All network communication between your device, Vercel, and Supabase is encrypted in transit using
           HTTPS/TLS. Access to your data is protected by Google OAuth 2.0 session tokens and database-level
-          Row-Level Security policies. If you ever suspect your Apple Shortcuts token has been exposed, you
+          Row-Level Security policies. If you ever suspect your Shortcut Security Token has been exposed, you
           can immediately invalidate it and generate a new token inside <strong>Settings &rarr; Shortcut Setup</strong>.
         </p>
       </section>
@@ -473,7 +475,22 @@
       </section>
 
       <section>
-        <h2>8. Changes to This Policy</h2>
+        <h2>8. Intellectual Property &amp; Proprietary Rights</h2>
+        <p>
+          <strong>Tolv is private, proprietary software owned exclusively by Kalp Patel. All rights reserved.</strong>
+          All source code, application architecture, interface designs, theme systems, icons, branding, and
+          associated assets are protected by applicable copyright and intellectual property laws.
+        </p>
+        <p>
+          Accessing or using Tolv grants you a personal, non-exclusive, revocable license to use the hosted
+          application for your own expense tracking. You may <strong>not</strong> copy, clone, fork,
+          reverse-engineer, modify, redistribute, sublicense, or self-host any part of Tolv without prior
+          written permission from the developer.
+        </p>
+      </section>
+
+      <section>
+        <h2>9. Changes to This Policy</h2>
         <p>
           We may update this Privacy Policy periodically to reflect improvements to Tolv or changes in legal
           requirements. Any updates will be published on this page with an updated effective date.
@@ -481,10 +498,10 @@
       </section>
 
       <section>
-        <h2>9. Contact Information</h2>
+        <h2>10. Contact Information</h2>
         <p>
-          If you have any questions about this Privacy Policy, data security, or account deletion, please
-          contact the developer:
+          If you have any questions about this Privacy Policy, data security, proprietary rights, or account
+          deletion, please contact the developer:
         </p>
         <div class="contact-grid">
           <div class="contact-item">
@@ -507,7 +524,7 @@
       </section>
 
       <footer>
-        <span>&copy; 2026 Tolv. All rights reserved.</span>
+        <span>&copy; 2026 Tolv &middot; Private &amp; Proprietary. All rights reserved.</span>
         <span>Built by Kalp Patel &middot; Ahmedabad, India</span>
       </footer>
     </div>
