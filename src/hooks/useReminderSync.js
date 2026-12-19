@@ -10,7 +10,53 @@ import {
 } from '../reminders';
 import { playDelete, playError, playSuccess } from '../sounds';
 
-const REMINDER_REFRESH_COOLDOWN_MS = 5 * 60_000;
+const REMINDER_CACHE_KEY_PREFIX = 'tolv_reminder_status_v1:';
+const REMINDER_CACHE_TTL_MS = 6 * 60 * 60_000;
+const REMINDER_UNCONFIGURED_TTL_MS = 5 * 60_000;
+const REMINDER_REFRESH_COOLDOWN_MS = 15 * 60_000;
+
+function readCachedReminderStatus(userId) {
+  if (!userId || typeof localStorage === 'undefined') return null;
+  try {
+    const raw = localStorage.getItem(`${REMINDER_CACHE_KEY_PREFIX}${userId}`);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== 'object') return null;
+    if (typeof parsed.syncedAt !== 'number' || !Number.isFinite(parsed.syncedAt)) return null;
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+function writeCachedReminderStatus(userId, payload) {
+  if (!userId || typeof localStorage === 'undefined') return;
+  try {
+    localStorage.setItem(
+      `${REMINDER_CACHE_KEY_PREFIX}${userId}`,
+      JSON.stringify({
+        configured: Boolean(payload.configured),
+        schemaReady: payload.schemaReady !== false,
+        vapidPublicKey: payload.vapidPublicKey || null,
+        enabled: Boolean(payload.enabled),
+        deviceSubscribed: Boolean(payload.deviceSubscribed),
+        subscriptionCount: Number(payload.subscriptionCount) || 0,
+        timezone: payload.timezone || 'UTC',
+        lastSentLocalDate: payload.lastSentLocalDate || null,
+        syncedAt: typeof payload.syncedAt === 'number' ? payload.syncedAt : Date.now()
+      })
+    );
+  } catch {}
+}
+
+function isReminderCacheFresh(cached, nowMs = Date.now()) {
+  if (!cached || typeof cached.syncedAt !== 'number') return false;
+  const ttl =
+    cached.configured && cached.schemaReady !== false
+      ? REMINDER_CACHE_TTL_MS
+      : REMINDER_UNCONFIGURED_TTL_MS;
+  return nowMs - cached.syncedAt < ttl;
+}
 
 async function getAccessToken(fallbackToken = '') {
   try {
@@ -53,61 +99,132 @@ async function waitForServiceWorkerReady(timeoutMs = 6000) {
 
 export function useReminderSync({ session, userId, mountedRef, showToast }) {
   const localTimezone = detectLocalTimeZone();
-  const [state, setState] = useState(() => ({
-    loading: Boolean(userId),
-    loaded: false,
-    busy: false,
-    testing: false,
-    supported: isReminderDeviceSupported(),
-    iosNeedsInstall: isIosBrowserNotInstalled(),
-    permission: getNotificationPermission(),
-    configured: false,
-    schemaReady: true,
-    vapidPublicKey: null,
-    enabled: false,
-    deviceSubscribed: false,
-    subscriptionCount: 0,
-    timezone: localTimezone,
-    localTimezone,
-    lastSentLocalDate: null,
-    error: ''
-  }));
+  const [state, setState] = useState(() => {
+    const cached = readCachedReminderStatus(userId);
+    const hasFreshCache = isReminderCacheFresh(cached);
+    return {
+      loading: Boolean(userId) && !hasFreshCache,
+      loaded: hasFreshCache,
+      busy: false,
+      testing: false,
+      supported: isReminderDeviceSupported(),
+      iosNeedsInstall: isIosBrowserNotInstalled(),
+      permission: getNotificationPermission(),
+      configured: hasFreshCache ? Boolean(cached.configured) : false,
+      schemaReady: hasFreshCache ? cached.schemaReady !== false : true,
+      vapidPublicKey: hasFreshCache ? cached.vapidPublicKey || null : null,
+      enabled: hasFreshCache ? Boolean(cached.enabled) : false,
+      deviceSubscribed: hasFreshCache ? Boolean(cached.deviceSubscribed) : false,
+      subscriptionCount: hasFreshCache ? Number(cached.subscriptionCount) || 0 : 0,
+      timezone: hasFreshCache ? normalizeTimeZone(cached.timezone, localTimezone) : localTimezone,
+      localTimezone,
+      lastSentLocalDate: hasFreshCache ? cached.lastSentLocalDate || null : null,
+      error: ''
+    };
+  });
 
   const lastCheckAtRef = useRef(0);
   const endpointRef = useRef('');
   const sessionTokenRef = useRef(session?.access_token || '');
+  const stateSnapshotRef = useRef(state);
 
   useEffect(() => {
     sessionTokenRef.current = session?.access_token || '';
   }, [session?.access_token]);
 
+  useEffect(() => {
+    stateSnapshotRef.current = state;
+  }, [state]);
+
   const syncReminderStatus = useCallback(
     async ({ force = false } = {}) => {
       if (!userId) return null;
+      const detectedTz = detectLocalTimeZone();
+      const supported = isReminderDeviceSupported();
+      const iosNeedsInstall = isIosBrowserNotInstalled();
+      const permission = getNotificationPermission();
+
       if (typeof navigator !== 'undefined' && !navigator.onLine) {
         if (mountedRef.current) {
           setState((prev) => ({
             ...prev,
             loading: false,
-            supported: isReminderDeviceSupported(),
-            iosNeedsInstall: isIosBrowserNotInstalled(),
-            permission: getNotificationPermission(),
-            localTimezone: detectLocalTimeZone()
+            supported,
+            iosNeedsInstall,
+            permission,
+            localTimezone: detectedTz
           }));
         }
         return null;
       }
 
       const nowMs = Date.now();
+      const cached = readCachedReminderStatus(userId);
+      const cacheFresh = isReminderCacheFresh(cached, nowMs);
+
+      if (!force && cacheFresh) {
+        const cachedTz = normalizeTimeZone(cached.timezone, detectedTz);
+        const existingSub = supported ? await getExistingPushSubscription() : null;
+        const currentEndpoint = existingSub?.endpoint || '';
+        endpointRef.current = currentEndpoint;
+
+        let effectiveTimezone = cachedTz;
+        if (cached.schemaReady !== false && cached.enabled && detectedTz && cachedTz !== detectedTz) {
+          const token = await getAccessToken(sessionTokenRef.current);
+          if (token) {
+            try {
+              const patchRes = await fetch('/api/reminders', {
+                method: 'PATCH',
+                headers: {
+                  Authorization: `Bearer ${token}`,
+                  'Content-Type': 'application/json'
+                },
+                body: JSON.stringify({
+                  timezone: detectedTz,
+                  ...(currentEndpoint ? { endpoint: currentEndpoint } : {})
+                })
+              });
+              if (patchRes.ok) {
+                effectiveTimezone = detectedTz;
+                writeCachedReminderStatus(userId, {
+                  ...cached,
+                  timezone: detectedTz,
+                  deviceSubscribed: Boolean(currentEndpoint) && Boolean(cached.deviceSubscribed),
+                  syncedAt: nowMs
+                });
+              }
+            } catch {}
+          }
+        }
+
+        lastCheckAtRef.current = nowMs;
+        if (mountedRef.current) {
+          setState((prev) => ({
+            ...prev,
+            loading: false,
+            loaded: true,
+            supported,
+            iosNeedsInstall,
+            permission,
+            configured: Boolean(cached.configured),
+            schemaReady: cached.schemaReady !== false,
+            vapidPublicKey: cached.vapidPublicKey || null,
+            enabled: Boolean(cached.enabled),
+            deviceSubscribed: Boolean(currentEndpoint) && Boolean(cached.deviceSubscribed),
+            subscriptionCount: Number(cached.subscriptionCount) || 0,
+            timezone: effectiveTimezone,
+            localTimezone: detectedTz,
+            lastSentLocalDate: cached.lastSentLocalDate || null,
+            error: ''
+          }));
+        }
+        return cached;
+      }
+
       if (!force && nowMs - lastCheckAtRef.current < REMINDER_REFRESH_COOLDOWN_MS) {
         return null;
       }
       lastCheckAtRef.current = nowMs;
-
-      const detectedTz = detectLocalTimeZone();
-      const supported = isReminderDeviceSupported();
-      const iosNeedsInstall = isIosBrowserNotInstalled();
-      const permission = getNotificationPermission();
 
       try {
         const token = await getAccessToken(sessionTokenRef.current);
@@ -145,13 +262,7 @@ export function useReminderSync({ session, userId, mountedRef, showToast }) {
         }
 
         let effectiveTimezone = normalizeTimeZone(data.timezone, detectedTz);
-        // Keep the reminder timezone aligned with the user's current local timezone automatically.
-        if (
-          data.schemaReady &&
-          data.enabled &&
-          detectedTz &&
-          effectiveTimezone !== detectedTz
-        ) {
+        if (data.schemaReady && data.enabled && detectedTz && effectiveTimezone !== detectedTz) {
           try {
             const patchRes = await fetch('/api/reminders', {
               method: 'PATCH',
@@ -170,6 +281,19 @@ export function useReminderSync({ session, userId, mountedRef, showToast }) {
           } catch {}
         }
 
+        const normalizedPayload = {
+          configured: Boolean(data.configured),
+          schemaReady: data.schemaReady !== false,
+          vapidPublicKey: data.vapidPublicKey || null,
+          enabled: Boolean(data.enabled),
+          deviceSubscribed: Boolean(data.deviceSubscribed),
+          subscriptionCount: Number(data.subscriptionCount) || 0,
+          timezone: effectiveTimezone,
+          lastSentLocalDate: data.lastSentLocalDate || null,
+          syncedAt: Date.now()
+        };
+        writeCachedReminderStatus(userId, normalizedPayload);
+
         if (!mountedRef.current) return null;
         setState((prev) => ({
           ...prev,
@@ -178,15 +302,15 @@ export function useReminderSync({ session, userId, mountedRef, showToast }) {
           supported,
           iosNeedsInstall,
           permission,
-          configured: Boolean(data.configured),
-          schemaReady: data.schemaReady !== false,
-          vapidPublicKey: data.vapidPublicKey || null,
-          enabled: Boolean(data.enabled),
-          deviceSubscribed: Boolean(data.deviceSubscribed),
-          subscriptionCount: Number(data.subscriptionCount) || 0,
-          timezone: effectiveTimezone,
+          configured: normalizedPayload.configured,
+          schemaReady: normalizedPayload.schemaReady,
+          vapidPublicKey: normalizedPayload.vapidPublicKey,
+          enabled: normalizedPayload.enabled,
+          deviceSubscribed: normalizedPayload.deviceSubscribed,
+          subscriptionCount: normalizedPayload.subscriptionCount,
+          timezone: normalizedPayload.timezone,
           localTimezone: detectedTz,
-          lastSentLocalDate: data.lastSentLocalDate || null,
+          lastSentLocalDate: normalizedPayload.lastSentLocalDate,
           error: ''
         }));
         return data;
@@ -211,7 +335,7 @@ export function useReminderSync({ session, userId, mountedRef, showToast }) {
   useEffect(() => {
     if (!userId) return undefined;
     lastCheckAtRef.current = 0;
-    syncReminderStatus({ force: true });
+    syncReminderStatus({ force: false });
 
     const onResume = () => {
       if (document.visibilityState === 'visible') {
@@ -304,6 +428,19 @@ export function useReminderSync({ session, userId, mountedRef, showToast }) {
       }
 
       endpointRef.current = subJson?.endpoint || '';
+      const nextSubCount = Math.max(stateSnapshotRef.current.subscriptionCount, 1);
+      writeCachedReminderStatus(userId, {
+        configured: true,
+        schemaReady: true,
+        vapidPublicKey: vapidKey,
+        enabled: true,
+        deviceSubscribed: true,
+        subscriptionCount: nextSubCount,
+        timezone: tz,
+        lastSentLocalDate: stateSnapshotRef.current.lastSentLocalDate,
+        syncedAt: Date.now()
+      });
+
       if (mountedRef.current) {
         setState((prev) => ({
           ...prev,
@@ -312,9 +449,10 @@ export function useReminderSync({ session, userId, mountedRef, showToast }) {
           permission: 'granted',
           configured: true,
           schemaReady: true,
+          vapidPublicKey: vapidKey,
           enabled: true,
           deviceSubscribed: true,
-          subscriptionCount: Math.max(prev.subscriptionCount, 1),
+          subscriptionCount: nextSubCount,
           timezone: tz,
           localTimezone: tz,
           error: ''
@@ -368,13 +506,26 @@ export function useReminderSync({ session, userId, mountedRef, showToast }) {
       }
       endpointRef.current = '';
 
+      const nextSubCount = Math.max(0, stateSnapshotRef.current.subscriptionCount - (endpoint ? 1 : 0));
+      writeCachedReminderStatus(userId, {
+        configured: stateSnapshotRef.current.configured,
+        schemaReady: stateSnapshotRef.current.schemaReady,
+        vapidPublicKey: stateSnapshotRef.current.vapidPublicKey,
+        enabled: false,
+        deviceSubscribed: false,
+        subscriptionCount: nextSubCount,
+        timezone: stateSnapshotRef.current.timezone,
+        lastSentLocalDate: stateSnapshotRef.current.lastSentLocalDate,
+        syncedAt: Date.now()
+      });
+
       if (mountedRef.current) {
         setState((prev) => ({
           ...prev,
           busy: false,
           enabled: false,
           deviceSubscribed: false,
-          subscriptionCount: Math.max(0, prev.subscriptionCount - (endpoint ? 1 : 0)),
+          subscriptionCount: nextSubCount,
           error: ''
         }));
       }
@@ -418,6 +569,11 @@ export function useReminderSync({ session, userId, mountedRef, showToast }) {
       if (!res.ok) {
         if (res.status === 410 && sub) {
           await sub.unsubscribe().catch(() => {});
+          writeCachedReminderStatus(userId, {
+            ...stateSnapshotRef.current,
+            deviceSubscribed: false,
+            syncedAt: Date.now()
+          });
           if (mountedRef.current) {
             setState((prev) => ({ ...prev, deviceSubscribed: false }));
           }
@@ -446,6 +602,16 @@ export function useReminderSync({ session, userId, mountedRef, showToast }) {
     try {
       const sub = await getExistingPushSubscription();
       const endpoint = sub?.endpoint || endpointRef.current || '';
+      if (userId) {
+        const cached = readCachedReminderStatus(userId);
+        if (cached) {
+          writeCachedReminderStatus(userId, {
+            ...cached,
+            deviceSubscribed: false,
+            syncedAt: Date.now()
+          });
+        }
+      }
       if (!endpoint) return;
       const token = await getAccessToken(sessionTokenRef.current);
       if (token && (typeof navigator === 'undefined' || navigator.onLine)) {
@@ -468,7 +634,7 @@ export function useReminderSync({ session, userId, mountedRef, showToast }) {
       if (sub) await sub.unsubscribe().catch(() => {});
       endpointRef.current = '';
     } catch {}
-  }, []);
+  }, [userId]);
 
   return {
     reminderState: state,

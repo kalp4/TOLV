@@ -17,12 +17,79 @@ import {
 } from './_remindersServer.js';
 
 const PREFS_PAGE_SIZE = 500;
+const PUSH_CONCURRENCY = 8;
+const PUSH_TIMEOUT_MS = 8000;
 
-/**
- * Evaluates all enabled users against their local timezone window (21:30–22:29),
- * skips anyone who logged an expense at or after 20:00 local today, atomically claims
- * each due user once per local date, and sends Web Push notifications.
- */
+async function runWithConcurrency(items, limit, worker) {
+  if (!Array.isArray(items) || items.length === 0) return;
+  const workerCount = Math.min(Math.max(1, limit), items.length);
+  let nextIndex = 0;
+
+  async function runNext() {
+    while (nextIndex < items.length) {
+      const currentIndex = nextIndex;
+      nextIndex += 1;
+      await worker(items[currentIndex], currentIndex);
+    }
+  }
+
+  await Promise.all(Array.from({ length: workerCount }, () => runNext()));
+}
+
+async function releaseClaim(supabase, entry, summary) {
+  await supabase.rpc('release_daily_expense_reminder_claim', {
+    p_user_id: entry.userId,
+    p_local_date: entry.localDate,
+    p_prev_local_date: entry.claim.prev_local_date ?? null,
+    p_prev_sent_at: entry.claim.prev_sent_at ?? null
+  });
+  summary.releasedClaims += 1;
+}
+
+async function loadSubscriptionsByUser(supabase, claimedEntries, summary) {
+  const subsByUser = new Map();
+  const userIds = claimedEntries.map((entry) => entry.userId);
+  const batchQuery = supabase
+    .from('push_subscriptions')
+    .select('id, user_id, endpoint, p256dh, auth');
+
+  if (typeof batchQuery.in === 'function') {
+    const subsRes = await batchQuery.in('user_id', userIds);
+    if (subsRes.error) {
+      console.error('[reminder-dispatch] Batched subscription fetch failed:', subsRes.error.message);
+      await runWithConcurrency(claimedEntries, PUSH_CONCURRENCY, async (entry) => {
+        await releaseClaim(supabase, entry, summary);
+      });
+      return { subsByUser, failedUserIds: new Set(userIds) };
+    }
+    const rows = Array.isArray(subsRes.data) ? subsRes.data : [];
+    for (const row of rows) {
+      if (!row?.user_id) continue;
+      const list = subsByUser.get(row.user_id) || [];
+      list.push(row);
+      subsByUser.set(row.user_id, list);
+    }
+    return { subsByUser, failedUserIds: new Set() };
+  }
+
+  const failedUserIds = new Set();
+  for (const entry of claimedEntries) {
+    const subsRes = await supabase
+      .from('push_subscriptions')
+      .select('id, endpoint, p256dh, auth')
+      .eq('user_id', entry.userId);
+
+    if (subsRes.error) {
+      console.error('[reminder-dispatch] Subscription fetch failed:', subsRes.error.message);
+      await releaseClaim(supabase, entry, summary);
+      failedUserIds.add(entry.userId);
+      continue;
+    }
+    subsByUser.set(entry.userId, Array.isArray(subsRes.data) ? subsRes.data : []);
+  }
+  return { subsByUser, failedUserIds };
+}
+
 export async function dispatchDueReminders({
   now = new Date(),
   scheduledAt = now,
@@ -72,6 +139,8 @@ export async function dispatchDueReminders({
     }
 
     const rows = Array.isArray(prefsRes.data) ? prefsRes.data : [];
+    const claimedEntries = [];
+
     for (const pref of rows) {
       if (!pref?.user_id) continue;
       summary.checked += 1;
@@ -100,63 +169,56 @@ export async function dispatchDueReminders({
       const claim = claimRes.data;
       if (!claim?.claimed) continue;
       summary.claimed += 1;
+      claimedEntries.push({
+        userId: pref.user_id,
+        localDate: parts.dateStr,
+        claim
+      });
+    }
 
-      const subsRes = await supabase
-        .from('push_subscriptions')
-        .select('id, endpoint, p256dh, auth')
-        .eq('user_id', pref.user_id);
+    if (claimedEntries.length > 0) {
+      const { subsByUser, failedUserIds } = await loadSubscriptionsByUser(
+        supabase,
+        claimedEntries,
+        summary
+      );
+      const deliverableEntries = claimedEntries.filter((entry) => !failedUserIds.has(entry.userId));
 
-      if (subsRes.error) {
-        console.error('[reminder-dispatch] Subscription fetch failed:', subsRes.error.message);
-        await supabase.rpc('release_daily_expense_reminder_claim', {
-          p_user_id: pref.user_id,
-          p_local_date: parts.dateStr,
-          p_prev_local_date: claim.prev_local_date ?? null,
-          p_prev_sent_at: claim.prev_sent_at ?? null
-        });
-        summary.releasedClaims += 1;
-        continue;
-      }
+      await runWithConcurrency(deliverableEntries, PUSH_CONCURRENCY, async (entry) => {
+        const subs = subsByUser.get(entry.userId) || [];
+        if (subs.length === 0) return;
 
-      const subs = Array.isArray(subsRes.data) ? subsRes.data : [];
-      if (subs.length === 0) continue;
+        let userSentCount = 0;
+        let transientErrorCount = 0;
 
-      let userSentCount = 0;
-      let transientErrorCount = 0;
-
-      for (const sub of subs) {
-        try {
-          await sendPush(sub, payload, config, { ttl: 3600 });
-          userSentCount += 1;
-          summary.sent += 1;
-        } catch (err) {
-          if (isGonePushError(err)) {
-            await supabase
-              .from('push_subscriptions')
-              .delete()
-              .eq('id', sub.id)
-              .eq('user_id', pref.user_id);
-            summary.removedGone += 1;
-          } else {
-            transientErrorCount += 1;
-            console.error(
-              '[reminder-dispatch] Push failed:',
-              err?.statusCode || '',
-              err?.message || err
-            );
+        for (const sub of subs) {
+          try {
+            await sendPush(sub, payload, config, { ttl: 3600, timeout: PUSH_TIMEOUT_MS });
+            userSentCount += 1;
+            summary.sent += 1;
+          } catch (err) {
+            if (isGonePushError(err)) {
+              await supabase
+                .from('push_subscriptions')
+                .delete()
+                .eq('id', sub.id)
+                .eq('user_id', entry.userId);
+              summary.removedGone += 1;
+            } else {
+              transientErrorCount += 1;
+              console.error(
+                '[reminder-dispatch] Push failed:',
+                err?.statusCode || '',
+                err?.message || err
+              );
+            }
           }
         }
-      }
 
-      if (userSentCount === 0 && transientErrorCount > 0) {
-        await supabase.rpc('release_daily_expense_reminder_claim', {
-          p_user_id: pref.user_id,
-          p_local_date: parts.dateStr,
-          p_prev_local_date: claim.prev_local_date ?? null,
-          p_prev_sent_at: claim.prev_sent_at ?? null
-        });
-        summary.releasedClaims += 1;
-      }
+        if (userSentCount === 0 && transientErrorCount > 0) {
+          await releaseClaim(supabase, entry, summary);
+        }
+      });
     }
 
     if (rows.length < PREFS_PAGE_SIZE) break;

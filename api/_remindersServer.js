@@ -2,6 +2,7 @@ import { createClient } from '@supabase/supabase-js';
 import { sendNotification } from 'web-push';
 
 const DEFAULT_VAPID_SUBJECT = 'mailto:kalppatel132008@gmail.com';
+const DEFAULT_PUSH_TIMEOUT_MS = 8000;
 const FORBIDDEN_URL_CHARS = /[\s\u200B-\u200D\uFEFF]+/g;
 
 let cachedAdminClient = null;
@@ -124,7 +125,12 @@ export function isMissingReminderSchemaError(error) {
   );
 }
 
-export async function sendWebPushNotification(subscriptionRow, payload, config, { ttl = 3600 } = {}) {
+export async function sendWebPushNotification(
+  subscriptionRow,
+  payload,
+  config,
+  { ttl = 3600, timeout = DEFAULT_PUSH_TIMEOUT_MS } = {}
+) {
   const pushSubscription = {
     endpoint: subscriptionRow.endpoint,
     keys: {
@@ -134,6 +140,7 @@ export async function sendWebPushNotification(subscriptionRow, payload, config, 
   };
   return sendNotification(pushSubscription, JSON.stringify(payload), {
     TTL: ttl,
+    timeout,
     urgency: 'normal',
     vapidDetails: {
       subject: config.vapidSubject,

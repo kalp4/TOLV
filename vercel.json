@@ -8,12 +8,16 @@
   ],
   "functions": {
     "api/reminder-dispatch.js": {
-      "experimentalTriggers": [{ "type": "schedule/v1beta" }]
+      "experimentalTriggers": [{ "type": "schedule/v1beta" }],
+      "excludeFiles": "{public,tests,supabase}/**"
+    },
+    "api/*.js": {
+      "excludeFiles": "{public,tests,supabase}/**"
     }
   },
   "schedules": {
     "daily-expense-reminder": {
-      "schedule": "*/15 * * * *",
+      "schedule": "*/30 * * * *",
       "function": "api/reminder-dispatch"
     }
   },

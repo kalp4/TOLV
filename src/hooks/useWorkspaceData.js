@@ -35,8 +35,8 @@ import {
 } from './workspaceHelpers';
 
 const FOCUS_REFETCH_COOLDOWN_MS = 15000;
-const FULL_SYNC_INTERVAL_MS = 30 * 60000;
-const AUTH_USER_REFRESH_COOLDOWN_MS = 15 * 60000;
+const FULL_SYNC_INTERVAL_MS = 12 * 60 * 60000;
+const AUTH_USER_REFRESH_COOLDOWN_MS = 6 * 60 * 60000;
 const COLD_BOOT_PAGE_SIZE = 400;
 const WARM_HEAD_SIZE = 250;
 const TX_PAGE_SIZE = 1000;
@@ -262,7 +262,6 @@ export function useWorkspaceData({
     onPermanentErrorRef
   ]);
 
-  // Hydrate full ledger history asynchronously from IndexedDB while preserving any early user mutations.
   useEffect(() => {
     if (!userId) return undefined;
     let cancelled = false;
@@ -367,7 +366,6 @@ export function useWorkspaceData({
     outbox
   ]);
 
-  // Reset workspace state and sync refs cleanly whenever the active userId changes.
   useEffect(() => {
     if (hydratedUserIdRef.current === userId) return;
     activeUserIdRef.current = userId;
@@ -401,7 +399,6 @@ export function useWorkspaceData({
     setTransactions(next.transactions);
   }, [userId]);
 
-  // Flush hot local cache & pending debounced preference timers when tab backgrounds.
   useEffect(() => {
     if (!userId) return undefined;
     const flushLocalState = () => {
@@ -612,7 +609,6 @@ export function useWorkspaceData({
         }
         if (!mountedRef.current || activeUserIdRef.current !== uid) return false;
 
-        // Tiny ~200-byte change digest check avoids downloading rows when nothing changed on Supabase.
         const postFlushOps = readUserOutbox(uid);
         const canCheckDigest =
           hasServerSyncRef.current &&
@@ -642,7 +638,6 @@ export function useWorkspaceData({
         const headLimit = isWarmRefresh ? WARM_HEAD_SIZE : COLD_BOOT_PAGE_SIZE;
 
         const needAuthUser =
-          force ||
           !lastAuthCheckAtRef.current ||
           Date.now() - lastAuthCheckAtRef.current > AUTH_USER_REFRESH_COOLDOWN_MS ||
           !userSettingsHasThemePrefsRef.current;
@@ -761,7 +756,6 @@ export function useWorkspaceData({
         fetchedTx = reconcileShortcutNotes(fetchedTx, fetchedCategories, uid, headShortcutPatches);
 
         if (!mountedRef.current || activeUserIdRef.current !== uid) return false;
-        // If an outbox write committed concurrently mid-fetch, schedule a quick re-pull instead of merging a stale snapshot.
         if (committedEpochRef.current !== committedEpochBefore || flushingOutboxRef.current) {
           setTimeout(() => {
             if (mountedRef.current && activeUserIdRef.current === uid) {
@@ -857,7 +851,6 @@ export function useWorkspaceData({
         onWalletsSyncedRef.current?.(overlaid.wallets);
         broadcastSyncEvent('workspace_synced');
 
-        // Stream remaining history pages quietly in background when needed without blocking initial render.
         if (
           totalServerCount > fetchedTx.length &&
           (needFullReconcile || countShrankUnexpectedly || mergedServerTxs.length < totalServerCount)
