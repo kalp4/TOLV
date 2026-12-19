@@ -12,6 +12,7 @@ import { useThemeSync } from '../hooks/useThemeSync';
 import { useCurrencySync } from '../hooks/useCurrencySync';
 import { useWorkspaceData } from '../hooks/useWorkspaceData';
 import { useTransactionActions } from '../hooks/useTransactionActions';
+import { useReminderSync } from '../hooks/useReminderSync';
 
 const ACTIVITY_PAGE_STEP = 80;
 
@@ -54,6 +55,7 @@ export function WorkspaceProvider({
   const onAuthUserUpdatedRef = useRef(null);
   const onWalletsSyncedRef = useRef(null);
   const onDateRolloverRef = useRef(null);
+  const onBeforeSignOutRef = useRef(null);
 
   useEffect(() => {
     mountedRef.current = true;
@@ -290,8 +292,38 @@ export function WorkspaceProvider({
     setActivityAccountFilter,
     onOpCommittedExtraRef,
     onWalletsSyncedRef,
-    onDateRolloverRef
+    onDateRolloverRef,
+    onBeforeSignOutRef
   });
+
+  const reminderHook = useReminderSync({
+    session,
+    userId,
+    mountedRef,
+    showToast: actionHook.showToast
+  });
+
+  useEffect(() => {
+    onBeforeSignOutRef.current = reminderHook.cleanupDevicePushOnSignOut;
+    return () => {
+      onBeforeSignOutRef.current = null;
+    };
+  }, [reminderHook.cleanupDevicePushOnSignOut]);
+
+  const { handleEntryTypeChange } = actionHook;
+  useEffect(() => {
+    if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) return undefined;
+    const onSwMessage = (event) => {
+      if (event?.data?.type === 'TOLV_OPEN_QUICK_ADD') {
+        setActiveTab('pad');
+        handleEntryTypeChange('expense');
+      }
+    };
+    navigator.serviceWorker.addEventListener('message', onSwMessage);
+    return () => {
+      navigator.serviceWorker.removeEventListener('message', onSwMessage);
+    };
+  }, [handleEntryTypeChange]);
 
   const { setPreviewState, handleDeleteCustomTheme } = themeHook;
   const { flushOutbox } = outboxHook;
@@ -875,7 +907,8 @@ export function WorkspaceProvider({
       hasOpenModal,
       copiedField: actionHook.copiedField,
       isRotatingToken: actionHook.isRotatingToken,
-      pendingSignOutConfirm: actionHook.pendingSignOutConfirm
+      pendingSignOutConfirm: actionHook.pendingSignOutConfirm,
+      reminderState: reminderHook.reminderState
     }),
     [
       session,
@@ -913,7 +946,8 @@ export function WorkspaceProvider({
       hasOpenModal,
       actionHook.copiedField,
       actionHook.isRotatingToken,
-      actionHook.pendingSignOutConfirm
+      actionHook.pendingSignOutConfirm,
+      reminderHook.reminderState
     ]
   );
 
@@ -1005,7 +1039,11 @@ export function WorkspaceProvider({
       closeCategoryModal,
       closeEditTransactionModal,
       selectEditingTransaction,
-      setPendingDeleteId: actionHook.setPendingDeleteId
+      setPendingDeleteId: actionHook.setPendingDeleteId,
+      // Daily Reminders
+      enableReminders: reminderHook.enableReminders,
+      disableReminders: reminderHook.disableReminders,
+      sendTestReminder: reminderHook.sendTestReminder
     }),
     [
       handleGoogleLogin,
@@ -1074,7 +1112,10 @@ export function WorkspaceProvider({
       closeAccountModal,
       closeCategoryModal,
       closeEditTransactionModal,
-      selectEditingTransaction
+      selectEditingTransaction,
+      reminderHook.enableReminders,
+      reminderHook.disableReminders,
+      reminderHook.sendTestReminder
     ]
   );
 

@@ -6,6 +6,17 @@
       "schedule": "0 8 * * *"
     }
   ],
+  "functions": {
+    "api/reminder-dispatch.js": {
+      "experimentalTriggers": [{ "type": "schedule/v1beta" }]
+    }
+  },
+  "schedules": {
+    "daily-expense-reminder": {
+      "schedule": "*/15 * * * *",
+      "function": "api/reminder-dispatch"
+    }
+  },
   "headers": [
     {
       "source": "/(.*)",
@@ -31,15 +42,22 @@
         { "key": "Cache-Control", "value": "public, max-age=0, must-revalidate" },
         { "key": "Content-Type", "value": "application/javascript; charset=utf-8" }
       ]
+    },
+    {
+      "source": "/push-sw.js",
+      "headers": [
+        { "key": "Cache-Control", "value": "public, max-age=0, must-revalidate" },
+        { "key": "Content-Type", "value": "application/javascript; charset=utf-8" }
+      ]
     }
   ],
   "rewrites": [
     {
-      "source": "/api/(.*)",
+      "source": "/api/((?!reminder-dispatch(?:/|$)).*)",
       "destination": "/api/$1"
     },
     {
-      "source": "/((?!api/|assets/|sw\\.js$|registerSW\\.js$|workbox-[^/]+\\.js$|manifest\\.json$|favicon\\.svg$|logo\\.png$|privacy\\.html$|google[0-9a-f]+\\.html$).*)",
+      "source": "/((?!api/|assets/|sw\\.js$|push-sw\\.js$|registerSW\\.js$|workbox-[^/]+\\.js$|manifest\\.json$|favicon\\.svg$|logo\\.png$|privacy\\.html$|google[0-9a-f]+\\.html$).*)",
       "destination": "/index.html"
     }
   ]

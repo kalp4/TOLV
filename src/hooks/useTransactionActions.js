@@ -46,7 +46,8 @@ export function useTransactionActions({
   setActivityAccountFilter,
   onOpCommittedExtraRef,
   onWalletsSyncedRef,
-  onDateRolloverRef
+  onDateRolloverRef,
+  onBeforeSignOutRef
 }) {
   // Toast, Modal Drafts, Clipboard, Delete & Auth Action State
   const [toast, setToast] = useState(null);
@@ -338,9 +339,10 @@ export function useTransactionActions({
     clearTimeout(signOutConfirmTimerRef.current);
     setPendingSignOutConfirm(false);
     playDelete();
+    await onBeforeSignOutRef?.current?.();
     const { error } = await supabase.auth.signOut();
     if (error) showToast('Sign-out failed. Please retry when online.');
-  }, [userId, flushOutbox, pendingSignOutConfirm, showToast]);
+  }, [userId, flushOutbox, pendingSignOutConfirm, showToast, onBeforeSignOutRef]);
 
   const openStatementModal = useCallback(
     (opts = {}) => {

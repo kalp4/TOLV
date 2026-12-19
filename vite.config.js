@@ -29,19 +29,21 @@ export default defineConfig({
     VitePWA({
       registerType: 'autoUpdate',
       manifest: false,
-      includeAssets: ['favicon.svg', 'logo.png', 'manifest.json'],
+      includeAssets: ['favicon.svg', 'logo.png', 'manifest.json', 'push-sw.js'],
       workbox: {
         skipWaiting: true,
         clientsClaim: true,
         cleanupOutdatedCaches: true,
+        importScripts: ['/push-sw.js'],
         globPatterns: ['index.html', 'registerSW.js', 'assets/**/*.{js,css,svg,png,woff2}'],
-        globIgnores: ['**/node_modules/**/*', 'sw.js', 'workbox-*.js', '**/privacy.html', '**/google*.html'],
+        globIgnores: ['**/node_modules/**/*', 'sw.js', 'push-sw.js', 'workbox-*.js', '**/privacy.html', '**/google*.html'],
         navigateFallback: '/index.html',
         navigateFallbackDenylist: [
           /^\/api\//,
           /^\/privacy\.html/,
           /^\/google[0-9a-f]+\.html/,
           /^\/sw\.js$/,
+          /^\/push-sw\.js$/,
           /^\/registerSW\.js$/,
           /^\/workbox-[^/]+\.js$/,
           /^\/manifest\.json$/

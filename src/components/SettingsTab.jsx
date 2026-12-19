@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { ChevronRight, Download, ExternalLink, RotateCw, Volume2, VolumeX, X } from 'lucide-react';
+import { Bell, BellOff, ChevronRight, Download, ExternalLink, RotateCw, Volume2, VolumeX, X } from 'lucide-react';
 import { SHARED_ICLOUD_SHORTCUT_URL, getContrastInkColor } from '../constants';
 import {
   HTTP_SHORTCUTS_PLAY_URL,
@@ -48,6 +48,29 @@ const SOUND_OPTIONS = [
   }
 ];
 
+const REMINDER_OPTIONS = [
+  {
+    id: true,
+    ariaLabel: 'Daily expense reminder on',
+    label: (
+      <span className="inline-flex items-center gap-1">
+        <Bell className="w-3 h-3 shrink-0" aria-hidden="true" />
+        <span>On</span>
+      </span>
+    )
+  },
+  {
+    id: false,
+    ariaLabel: 'Daily expense reminder off',
+    label: (
+      <span className="inline-flex items-center gap-1">
+        <BellOff className="w-3 h-3 shrink-0" aria-hidden="true" />
+        <span>Off</span>
+      </span>
+    )
+  }
+];
+
 const SETTINGS_SECTIONS = [
   { id: 'shortcut', label: 'Shortcut Setup' },
   { id: 'budgets', label: 'Categories' }
@@ -79,6 +102,10 @@ export function SettingsTab(props = {}) {
     props.quickCurrencyCodes ?? wsLedger?.accounts?.map((a) => a.currency) ?? [];
   const soundEnabled = props.soundEnabled ?? wsUi?.soundEnabled;
   const onToggleSound = props.onToggleSound ?? wsActions?.onToggleSound;
+  const reminderState = props.reminderState ?? wsUi?.reminderState ?? null;
+  const onEnableReminders = props.onEnableReminders ?? wsActions?.enableReminders ?? null;
+  const onDisableReminders = props.onDisableReminders ?? wsActions?.disableReminders ?? null;
+  const onSendTestReminder = props.onSendTestReminder ?? wsActions?.sendTestReminder ?? null;
   const settingsSection = props.settingsSection ?? wsUi?.settingsSection;
   const setSettingsSection = props.setSettingsSection ?? wsActions?.setSettingsSection;
   const shortcutEndpointUrl = props.shortcutEndpointUrl ?? wsLedger?.shortcutEndpointUrl;
@@ -419,6 +446,104 @@ export function SettingsTab(props = {}) {
             onChange={onToggleSound}
           />
         </div>
+
+        {reminderState && (onEnableReminders || onDisableReminders) && (
+          <div className={`pt-2.5 border-t border-dashed space-y-2 ${theme.divider}`}>
+            <div className="flex items-center justify-between gap-2">
+              <div className="min-w-0">
+                <p className={`text-xs font-display font-bold ${theme.textPrimary}`}>Daily Reminder</p>
+                <p className={`text-[11px] font-medium leading-snug ${theme.textMuted}`}>
+                  ~9:30 PM local · skips if logged after 8 PM
+                </p>
+              </div>
+              <SegmentedControl
+                theme={theme}
+                variant="compact"
+                soundMode="chip"
+                ariaLabel="Daily expense reminder"
+                options={REMINDER_OPTIONS}
+                value={Boolean(reminderState.enabled)}
+                onChange={(nextEnabled) => {
+                  if (reminderState.busy) return;
+                  if (nextEnabled) {
+                    onEnableReminders?.();
+                  } else {
+                    onDisableReminders?.();
+                  }
+                }}
+              />
+            </div>
+
+            {reminderState.enabled && (
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className={`px-2 py-0.5 rounded-full text-[10.5px] font-display font-semibold truncate max-w-full ${theme.well} ${theme.textSecondary}`}>
+                  {reminderState.busy ? 'Updating…' : reminderState.timezone || reminderState.localTimezone}
+                </span>
+                {reminderState.deviceSubscribed ? (
+                  onSendTestReminder && (
+                    <button
+                      type="button"
+                      disabled={reminderState.testing || reminderState.busy}
+                      onClick={() => {
+                        playQuickChip();
+                        onSendTestReminder();
+                      }}
+                      className={`px-2.5 py-1 rounded-full text-[10.5px] font-display font-bold shrink-0 tactile-press ${theme.pillIdle} ${
+                        reminderState.testing || reminderState.busy ? 'opacity-60' : ''
+                      }`}
+                    >
+                      {reminderState.testing ? 'Sending…' : 'Send Test'}
+                    </button>
+                  )
+                ) : (
+                  reminderState.supported &&
+                  reminderState.configured &&
+                  onEnableReminders && (
+                    <button
+                      type="button"
+                      disabled={reminderState.busy}
+                      onClick={() => {
+                        playQuickChip();
+                        onEnableReminders();
+                      }}
+                      className={`px-2.5 py-1 rounded-full text-[10.5px] font-display font-bold shrink-0 tactile-press ${theme.pillActive} ${
+                        reminderState.busy ? 'opacity-60' : ''
+                      }`}
+                    >
+                      {reminderState.busy ? 'Enabling…' : 'Enable on this device'}
+                    </button>
+                  )
+                )}
+              </div>
+            )}
+
+            {reminderState.error ? (
+              <p role="status" className={`text-[11px] font-semibold leading-snug ${theme.expenseText}`}>
+                {reminderState.error}
+              </p>
+            ) : !reminderState.loading && reminderState.loaded && !reminderState.schemaReady ? (
+              <p className={`text-[11px] font-medium leading-snug ${theme.textMuted}`}>
+                Run Supabase migration 011 to enable daily reminders.
+              </p>
+            ) : !reminderState.loading && reminderState.loaded && !reminderState.configured ? (
+              <p className={`text-[11px] font-medium leading-snug ${theme.textMuted}`}>
+                Server push setup pending (add VAPID keys and service role key).
+              </p>
+            ) : reminderState.iosNeedsInstall ? (
+              <p className={`text-[11px] font-medium leading-snug ${theme.textMuted}`}>
+                Install Tolv to your Home Screen (Share → Add to Home Screen) to enable iOS push reminders.
+              </p>
+            ) : !reminderState.supported ? (
+              <p className={`text-[11px] font-medium leading-snug ${theme.textMuted}`}>
+                Push reminders are not supported in this browser.
+              </p>
+            ) : reminderState.permission === 'denied' ? (
+              <p className={`text-[11px] font-medium leading-snug ${theme.expenseText}`}>
+                Notifications are blocked — allow them in browser or device settings.
+              </p>
+            ) : null}
+          </div>
+        )}
 
         {onChangeHomeCurrency && (
           <div className={`pt-2.5 border-t border-dashed space-y-2 ${theme.divider}`}>
