@@ -340,8 +340,26 @@ test('api/shortcut does not resurrect deleted default categories when user has c
       const rFallback = makeRes();
       await shortcutHandler({ method: 'GET', headers: {}, query: { token: 'missing-tok' }, readableEnded: true }, rFallback);
       assert.equal(rFallback.statusCode, 200);
-      assert.ok(rFallback.body.Expense.includes('Food & Drinks'));
-      assert.deepEqual(rFallback.body.Income, ['Income & Allowance']);
+      assert.deepEqual(rFallback.body.Expense, [
+        'Food',
+        'Grocery',
+        'Transport',
+        'Shopping',
+        'Entertainment',
+        'Bills',
+        'Other'
+      ]);
+      assert.deepEqual(rFallback.body.Income, ['Money In', 'Other']);
+      assert.deepEqual(rFallback.body.categories, [
+        'Food',
+        'Grocery',
+        'Transport',
+        'Shopping',
+        'Entertainment',
+        'Bills',
+        'Other',
+        'Money In'
+      ]);
     },
     { currency: '₹', wallets: ['Cash'] }
   );

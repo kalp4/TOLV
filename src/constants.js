@@ -60,14 +60,15 @@ export const DEFAULT_ACCOUNTS_TEMPLATE = [
 ];
 
 export const DEFAULT_CATEGORIES_TEMPLATE = [
-  { name: 'Food & Drinks', type: 'expense', icon: 'utensils', color: '#FF5470', monthly_budget: null },
-  { name: 'Groceries', type: 'expense', icon: 'shopping-cart', color: '#22D38A', monthly_budget: null },
+  { name: 'Food', type: 'expense', icon: 'utensils', color: '#FF5470', monthly_budget: null },
+  { name: 'Grocery', type: 'expense', icon: 'shopping-cart', color: '#22D38A', monthly_budget: null },
   { name: 'Transport', type: 'expense', icon: 'fuel', color: '#FFB800', monthly_budget: null },
   { name: 'Shopping', type: 'expense', icon: 'shopping-bag', color: '#A78BFA', monthly_budget: null },
   { name: 'Entertainment', type: 'expense', icon: 'clapperboard', color: '#F472B6', monthly_budget: null },
-  { name: 'Bills & Recharge', type: 'expense', icon: 'zap', color: '#38BDF8', monthly_budget: null },
-  { name: 'Health & Fitness', type: 'expense', icon: 'pill', color: '#FF7A2F', monthly_budget: null },
-  { name: 'Income & Allowance', type: 'income', icon: 'wallet', color: '#22D38A', monthly_budget: null }
+  { name: 'Bills', type: 'expense', icon: 'zap', color: '#38BDF8', monthly_budget: null },
+  { name: 'Other', type: 'expense', icon: 'tag', color: '#FF7A2F', monthly_budget: null },
+  { name: 'Money In', type: 'income', icon: 'wallet', color: '#22D38A', monthly_budget: null },
+  { name: 'Other', type: 'income', icon: 'circle-dollar-sign', color: '#2DD4BF', monthly_budget: null }
 ];
 
 export const NAV_TABS = [

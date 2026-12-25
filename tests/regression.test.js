@@ -9,6 +9,7 @@ import {
   computePeriodPulseSummary,
   computeSplitShareFromPreset,
   computeSplitSummary,
+  findMatchingCategoryObj,
   formatTransferNote,
   hasOAuthParamsInUrl,
   parseShortcutCategoryTag,
@@ -752,4 +753,18 @@ test('regression: lightweight period pulse, context splitting, modular hooks, an
       `${label} must preserve full-color Tolv brand palette`
     );
   }
+});
+
+test('findMatchingCategoryObj disambiguates duplicate names like Other by transaction type', () => {
+  const categories = [
+    { id: 'c-other-exp', name: 'Other', type: 'expense', icon: 'tag' },
+    { id: 'c-food', name: 'Food', type: 'expense', icon: 'utensils' },
+    { id: 'c-money-in', name: 'Money In', type: 'income', icon: 'wallet' },
+    { id: 'c-other-inc', name: 'Other', type: 'income', icon: 'circle-dollar-sign' }
+  ];
+  assert.equal(findMatchingCategoryObj('Other', categories, 'expense')?.id, 'c-other-exp');
+  assert.equal(findMatchingCategoryObj('Other', categories, 'income')?.id, 'c-other-inc');
+  assert.equal(findMatchingCategoryObj('Other', categories)?.id, 'c-other-exp');
+  assert.equal(findMatchingCategoryObj('Food', categories, 'expense')?.id, 'c-food');
+  assert.equal(findMatchingCategoryObj('Money In', categories, 'income')?.id, 'c-money-in');
 });

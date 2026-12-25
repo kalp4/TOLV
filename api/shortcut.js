@@ -2,16 +2,20 @@ import crypto from 'node:crypto';
 import { createClient } from '@supabase/supabase-js';
 import { formatCurrencyAmount, getCurrencyMeta, normalizeCurrencyCode } from '../src/currencies.js';
 
-const DEFAULT_CATEGORIES = [
-  'Food & Drinks',
-  'Groceries',
+const DEFAULT_EXPENSE_CATEGORIES = [
+  'Food',
+  'Grocery',
   'Transport',
   'Shopping',
   'Entertainment',
-  'Bills & Recharge',
-  'Health & Fitness',
-  'Income & Allowance'
+  'Bills',
+  'Other'
 ];
+const DEFAULT_INCOME_CATEGORIES = [
+  'Money In',
+  'Other'
+];
+const DEFAULT_CATEGORIES = [...DEFAULT_EXPENSE_CATEGORIES, ...DEFAULT_INCOME_CATEGORIES];
 
 const AMOUNT_KEYS = ['amount', 'amt', 'price', 'value', 'input', 'provided input', 'providedinput', 'number'];
 const ACCOUNT_KEYS = ['wallet', 'selectedwallet', 'selected_wallet', 'account', 'selectedaccount', 'selected_account', 'wallets'];
@@ -29,7 +33,7 @@ const NON_AMOUNT_KEYS = new Set([
   ...NOTE_KEYS,
   ...TYPE_KEYS
 ]);
-const INCOME_CATEGORY_PATTERN = /income|allowance|salary/i;
+const INCOME_CATEGORY_PATTERN = /income|allowance|salary|money\s*in/i;
 const EXPENSE_TOKEN_PATTERN = /^(expense|spent|spend|debit|-)$/i;
 const INCOME_TOKEN_PATTERN = /^(income|earned|earn|credit|\+)$/i;
 const FORBIDDEN_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
@@ -561,7 +565,10 @@ function isScalarCandidate(value) {
   const text = String(scalar).trim();
   if (!text || text.includes('\n')) return false;
   // Reject concatenated menu list dumps when the full category catalog is passed as text.
-  return !(text.includes('Food & Drinks') && text.includes('Groceries'));
+  return (
+    !(text.includes('Food') && text.includes('Grocery') && text.includes('Transport')) &&
+    !(text.includes('Food & Drinks') && text.includes('Groceries'))
+  );
 }
 
 function parsePositiveMoney(raw) {
@@ -755,7 +762,7 @@ function normalizeTransactionType(rawType, queryText = '', amountPick = null) {
   if (amountPick?.sign === '-') return 'expense';
 
   const queryLower = String(queryText || '').trim().toLowerCase();
-  return queryLower.startsWith('+') || /\b(income|earned|earn|received|salary|allowance)\b/.test(queryLower)
+  return queryLower.startsWith('+') || /\b(income|earned|earn|received|salary|allowance|money\s+in)\b/.test(queryLower)
     ? 'income'
     : 'expense';
 }
@@ -797,11 +804,10 @@ function buildCategoryCatalog(data) {
   // Only fall back to built-in defaults when the RPC omitted categories altogether;
   // an explicit array (even empty or custom-only) reflects the user's actual categories.
   if (!Array.isArray(data?.categories)) {
-    const categories = [...DEFAULT_CATEGORIES];
     return {
-      categories,
-      expenseCategories: categories.filter((c) => !INCOME_CATEGORY_PATTERN.test(String(c))),
-      incomeCategories: categories.filter((c) => INCOME_CATEGORY_PATTERN.test(String(c)))
+      categories: dedupeCategoryNames(DEFAULT_CATEGORIES),
+      expenseCategories: [...DEFAULT_EXPENSE_CATEGORIES],
+      incomeCategories: [...DEFAULT_INCOME_CATEGORIES]
     };
   }
 

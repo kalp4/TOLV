@@ -41,7 +41,7 @@ const CATEGORY_COLOR_RULES = [
   [/entertain|movie/, '#F472B6'],
   [/bill|recharge/, '#38BDF8'],
   [/health|fitness/, '#FF7A2F'],
-  [/income|allowance|salary/, '#22D38A']
+  [/income|allowance|salary|money\s*in/, '#22D38A']
 ];
 
 export function getInitialSyncSession(cachedData) {
@@ -92,27 +92,39 @@ export function cleanCategoryString(value) {
     .toLowerCase();
 }
 
-export function findMatchingCategoryObj(categoryName, categories) {
+export function findMatchingCategoryObj(categoryName, categories, preferredType = null) {
   if (!categoryName || !Array.isArray(categories) || categories.length === 0) return null;
 
-  const rawTarget = String(categoryName).trim().toLowerCase();
-  const exactRawMatch = categories.find(
-    (category) => String(category?.name || '').trim().toLowerCase() === rawTarget
-  );
-  if (exactRawMatch) return exactRawMatch;
+  const matchInPool = (pool) => {
+    const rawTarget = String(categoryName).trim().toLowerCase();
+    const exactRawMatch = pool.find(
+      (category) => String(category?.name || '').trim().toLowerCase() === rawTarget
+    );
+    if (exactRawMatch) return exactRawMatch;
 
-  const normalizedTarget = cleanCategoryString(categoryName);
-  if (!normalizedTarget) return null;
+    const normalizedTarget = cleanCategoryString(categoryName);
+    if (!normalizedTarget) return null;
 
-  const exactNormalized = categories.find((category) => cleanCategoryString(category.name) === normalizedTarget);
-  if (exactNormalized) return exactNormalized;
+    const exactNormalized = pool.find((category) => cleanCategoryString(category.name) === normalizedTarget);
+    if (exactNormalized) return exactNormalized;
 
-  return (
-    categories.find((category) => {
-      const candidate = cleanCategoryString(category.name);
-      return candidate && (candidate.includes(normalizedTarget) || normalizedTarget.includes(candidate));
-    }) || null
-  );
+    return (
+      pool.find((category) => {
+        const candidate = cleanCategoryString(category.name);
+        return candidate && (candidate.includes(normalizedTarget) || normalizedTarget.includes(candidate));
+      }) || null
+    );
+  };
+
+  if (preferredType === 'expense' || preferredType === 'income') {
+    const typedPool = categories.filter((category) => category?.type === preferredType);
+    if (typedPool.length > 0) {
+      const typedMatch = matchInPool(typedPool);
+      if (typedMatch) return typedMatch;
+    }
+  }
+
+  return matchInPool(categories);
 }
 
 export function getCategoryAccentColor(category, index = 0) {

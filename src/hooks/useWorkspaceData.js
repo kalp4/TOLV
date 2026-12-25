@@ -458,14 +458,14 @@ export function useWorkspaceData({
         if (!tx || pendingTxIds.has(tx.id)) return tx;
         const { cleanNote, tagCategoryName } = parseShortcutCategoryTag(tx.note);
         if (tagCategoryName) {
-          const matched = findMatchingCategoryObj(tagCategoryName, activeCategories);
+          const matched = findMatchingCategoryObj(tagCategoryName, activeCategories, tx?.type);
           const nextCatId = matched ? matched.id : tx.category_id;
           if (nextCatId !== tx.category_id || cleanNote !== tx.note) {
             shortcutReconciliations.push({ id: tx.id, category_id: nextCatId, note: cleanNote });
             return { ...tx, category_id: nextCatId, note: cleanNote };
           }
         } else if (tx.source === 'shortcut' && tx.category_id === fallbackCategoryId && cleanNote) {
-          const inferred = findMatchingCategoryObj(cleanNote, activeCategories);
+          const inferred = findMatchingCategoryObj(cleanNote, activeCategories, tx?.type);
           if (inferred && inferred.id !== fallbackCategoryId) {
             const strippedNote =
               cleanCategoryString(cleanNote) === cleanCategoryString(inferred.name) ? '' : cleanNote;

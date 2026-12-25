@@ -136,7 +136,7 @@ export function useTransactionActions({
     (tx) => {
       const { cleanNote, tagCategoryName, splitWith } = parseNoteTags(tx?.note);
       if (tagCategoryName) {
-        const matched = findMatchingCategoryObj(tagCategoryName, categories);
+        const matched = findMatchingCategoryObj(tagCategoryName, categories, tx?.type);
         if (matched) return { category: matched, cleanNote, splitWith };
       }
       return { category: categoryById.get(tx?.category_id) || null, cleanNote, splitWith };

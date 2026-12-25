@@ -500,7 +500,7 @@ begin
       from public.categories
      where user_id = v_user_id
        and lower(trim(name)) = lower(trim(p_category_name))
-     order by created_at asc, id asc
+     order by case when type = v_type then 0 else 1 end asc, created_at asc, id asc
      limit 1;
   end if;
 

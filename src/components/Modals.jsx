@@ -454,7 +454,7 @@ export function TransactionModal(props = {}) {
 
   const { cleanNote, tagCategoryName } = parseNoteTags(transaction.note);
   const resolvedCategory =
-    (tagCategoryName && findMatchingCategoryObj(tagCategoryName, categories)) ||
+    (tagCategoryName && findMatchingCategoryObj(tagCategoryName, categories, transaction?.type)) ||
     categories.find((c) => c.id === transaction.category_id);
 
   const [amountInput, setAmountInput] = useState(String(transaction.amount ?? ''));
